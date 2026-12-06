@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Screener cuantitativo – Acciones argentinas y CEDEARs</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.1);
+  --s1:#257de0;--s2:#f47230;--s7:#6a4ce2;--up:#0aac23;--down:#dc3c3d;--upText:#006c10;--downText:#c42f30;--wash:rgba(37,125,224,.08);--warn:#9a6700}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.1);
+  --s1:#338ced;--s2:#e76624;--s7:#9887ef;--up:#0aac23;--down:#eb6263;--upText:#53c556;--downText:#eb6263;--wash:rgba(51,140,237,.12);--warn:#fbb315}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1320px;margin:0 auto;padding:26px 20px 60px}
+h1{font-size:26px;margin:0 0 4px;font-weight:650} h2{font-size:19px;margin:34px 0 10px;font-weight:650} h3{font-size:15px;margin:0 0 6px;font-weight:650}
+.note{color:var(--ink2);font-size:12.5px} .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px} .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse} th,td{padding:5px 7px;text-align:left;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--ink2);font-weight:500;font-size:12px;white-space:nowrap} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr[data-sim]{cursor:pointer} tr[data-sim]:hover td{background:var(--wash)}
+.pos{color:var(--upText)} .neg{color:var(--downText)} .hl{color:var(--s1)}
+.tag{display:inline-block;font-size:10px;font-weight:700;padding:0 5px;border-radius:4px;border:1px solid var(--border);color:var(--ink2);vertical-align:1px}
+.t-ARG{color:var(--s1)} .t-ETF{color:var(--s7)}
+.chip{display:inline-block;font-size:11.5px;background:var(--wash);border-radius:6px;padding:0 6px;margin:2px 4px 0 0}
+.flag{color:var(--warn);font-size:11.5px;margin-top:2px} .why{margin-top:1px}
+.prof .cnt{font-size:12px;color:var(--ink2);font-weight:500;border:1px solid var(--border);border-radius:99px;padding:0 7px;margin-left:4px}
+.mini td{border-bottom:1px solid var(--grid)} .rk{color:var(--ink2);width:20px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+input,select{font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
+.scroll{max-height:620px;overflow:auto} #rank th{position:sticky;top:0;background:var(--surface);cursor:pointer} #rank th.sorted{color:var(--ink)}
+.big{font-size:28px;font-weight:650} .score{font-weight:650;margin-top:4px}
+.factors{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 18px;margin-top:10px}
+.grid2>*,.grid3>*{min-width:0} .kv{display:block;overflow-x:auto}
+.fac{display:grid;grid-template-columns:100px 1fr 28px;align-items:center;gap:6px;font-size:12.5px} .fac b{text-align:right}
+.bar{height:6px;background:var(--grid);border-radius:3px;overflow:hidden} .bar i{display:block;height:100%;background:var(--s1)}
+svg{width:100%;height:auto;display:block} svg text{font-size:10.5px;fill:var(--ink2);font-variant-numeric:tabular-nums}
+.kv td:first-child{color:var(--ink2)} .kv td{font-size:13px}
+.disc{background:var(--wash);border-radius:10px;padding:10px 14px;font-size:13px}
+.legend{font-size:12px;color:var(--ink2)} .legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin:0 4px 0 10px}
+ol li,ul li{margin:3px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Screener cuantitativo: acciones argentinas y CEDEARs</h1>
+  <p class="note" id="meta"></p>
+  <p class="disc">Este reporte es un <b>filtro cuantitativo</b>: ordena activos según reglas estadísticas sobre datos públicos de Yahoo Finance. Las listas de abajo son candidatos para analizar en detalle, <b>no recomendaciones de compra</b> ni asesoramiento personalizado. Los resultados pasados y las simulaciones no garantizan resultados futuros.</p>
+
+  <h2>Oportunidades detectadas</h2>
+  <p class="note">Cinco filtros con lógicas distintas. Tocá un activo para ver su análisis completo. El puntaje (0–100) combina 8 factores: momentum 20%, tendencia 15%, valor 15%, calidad 15%, crecimiento 10%, análogos históricos 10%, retorno/riesgo 10% y Monte Carlo 5%.</p>
+  <div class="grid3" id="profiles"></div>
+
+  <section id="detail" style="display:none">
+    <h2 id="dTitle"></h2>
+    <div class="grid2">
+      <div class="card" id="dHead"></div>
+      <div class="card"><h3>Monte Carlo · 2.000 escenarios a 60 ruedas</h3><svg id="cMC"></svg><div class="legend">Bandas: 50% y 90% de los escenarios · línea punteada: mediana</div></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Precio en US$ · 2 años (escala logarítmica)</h3><div class="legend"><i style="background:var(--ink)"></i>Precio<i style="background:var(--s2)"></i>SMA 50<i style="background:var(--s7)"></i>SMA 200<i style="background:var(--s1);height:8px;opacity:.3"></i>Área de valor (70% del volumen)<i style="border-top:2px dashed var(--s1);height:0"></i>POC / VWAP anclados</div><svg id="cPrice"></svg></div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card"><h3>1 · Riesgo y volatilidad</h3><div id="pRisk"></div></div>
+      <div class="card"><h3>2 · Estadística de retornos</h3><div id="pStats"></div>
+        <div class="grid2" style="margin-top:8px"><div><div class="note">Retorno promedio por mes (5 años, %)</div><svg id="cSeas"></svg></div><div><div class="note">Probabilidad de régimen alcista (HMM, 5 años)</div><svg id="cReg"></svg></div></div></div>
+      <div class="card"><h3>3 · Relativo y correlaciones</h3><div id="pRel"></div></div>
+      <div class="card"><h3>5 · Escenarios Monte Carlo</h3><div id="pMC"></div></div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>4 · Backtest de reglas y análogos históricos</h3><div id="pBT"></div></div>
+    <div class="grid2" style="margin-top:14px">
+      <div class="card"><h3>6 · Volumen y flujo</h3><div id="pVol"></div></div>
+      <div class="card"><h3>7 · Fundamentales del subyacente</h3><div id="pFund"></div></div>
+    </div>
+  </section>
+
+  <h2>Ranking completo</h2>
+  <div class="card">
+    <div class="filters"><input id="fq" placeholder="Buscar (ej. NVDA)"><select id="ftipo"><option value="">Todos los tipos</option><option value="ARG">Argentinas</option><option value="CEDEAR">CEDEARs</option><option value="ETF">ETFs</option></select><select id="fsec"></select><span class="note" id="rankN"></span></div>
+    <div class="scroll"><table id="rank"></table></div>
+    <p class="note">* Acción argentina sin ADR: su precio se convierte a dólares con el CCL de GGAL. Tendencia: ▲▲▲ significa precio sobre la SMA 200, SMA 50 sobre la SMA 200 y SMA 200 subiendo. Las columnas valor y calidad son percentiles dentro del universo.</p>
+  </div>
+
+  <h2>Pares cointegrados (pair trading)</h2>
+  <div class="card"><p class="note" id="pairsN"></p><div class="scroll" style="max-height:420px"><table id="pairs"></table></div>
+    <p class="note">Test de Engle-Granger: regresión del logaritmo del precio de A contra el de B en 1 año de datos diarios, y test ADF sobre los residuos. El z-score mide cuántos desvíos se alejó hoy el spread de su equilibrio. Con |z| &gt; 2, históricamente el spread tiende a volver a su media en un plazo del orden de la vida media.</p></div>
+
+  <h2>CEDEARs: CCL implícito y brecha</h2>
+  <div class="card"><p class="note" id="cedN"></p><div class="scroll" style="max-height:480px"><table id="ced"></table></div>
+    <p class="note">CCL implícito = precio en BYMA × ratio / precio del subyacente. Los ratios salen de universo.csv: 87 se cargaron de la lista oficial de Banco Comafi del 6/12/2026. Los CEDEARs de otros emisores (ETFs, MU, UBER, ABNB, MSTR, BLK, OXY) usan un ratio inferido de los precios, marcado con ⁱ. Si Comafi cambia un ratio, hay que actualizarlo en el CSV.</p></div>
+
+  <h2>Metodología</h2>
+  <div class="card">
+    <ol>
+      <li><b>Riesgo:</b> volatilidad histórica (20, 60 y 252 ruedas) y su percentil, GARCH(1,1) por máxima verosimilitud con pronóstico a 20 ruedas, drawdown máximo, drawdown actual y su duración, y VaR/CVaR históricos al 95% a 1 día y a 1 semana.</li>
+      <li><b>Estadística:</b> asimetría y curtosis, frecuencia de movimientos de más de 3σ, estacionalidad mensual (5 años), exponente de Hurst (R/S), autocorrelaciones y modelo oculto de Markov de 2 estados sobre retornos semanales (Baum-Welch).</li>
+      <li><b>Relativo:</b> beta y correlación contra el S&amp;P 500 (SPY), emergentes (EEM), Argentina (ARGT, como proxy del riesgo argentino) y petróleo (WTI, solo para energía). Pares cointegrados del mismo sector y CCL implícito de cada CEDEAR.</li>
+      <li><b>Backtest:</b> 5 reglas técnicas sobre 5 años, con un mínimo de 20 ruedas entre señales, comparadas contra comprar en cualquier día. Análogos: cada día de cada activo se clasifica por RSI, distancia a la SMA 200 y momentum de 3 meses, y se mide qué pasó 20 y 60 ruedas después en todo el universo.</li>
+      <li><b>Monte Carlo:</b> bootstrap por bloques de 5 días sobre los retornos de 2 años, 2.000 escenarios a 60 ruedas, con probabilidad de tocar niveles clave.</li>
+      <li><b>Volumen:</b> perfil de volumen de 1 año (POC y área de valor), VWAP anclado desde el máximo y desde el mínimo de 52 semanas, Chaikin Money Flow y divergencias del OBV.</li>
+      <li><b>Fundamentales</b> (Yahoo Finance, subyacente en EE.UU.): P/E, EV/EBITDA, P/VL, rendimiento del flujo libre, ROE, márgenes, deuda, crecimiento y precio objetivo de analistas. Cada uno se convierte en percentil dentro del universo.</li>
+    </ol>
+    <p class="note"><b>No incluido por falta de datos gratuitos:</b> volatilidad implícita de opciones y serie del riesgo país (EMBI); ARGT se usa como proxy del riesgo argentino. Los precios están ajustados por dividendos y splits. Para actualizar, corré <code>actualizar.ps1</code> y volvé a abrir esta página.</p>
+  </div>
+</div>
+<script src="datos/datos.js"></script>
+<script src="motor_quant.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

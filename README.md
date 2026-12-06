@@ -1,0 +1,34 @@
+# Análisis de acciones argentinas y CEDEARs
+
+Herramientas de análisis técnico y cuantitativo en HTML + JavaScript. No hace falta instalar nada: los reportes se abren en el navegador y los datos se bajan con PowerShell desde Yahoo Finance.
+
+## Contenido
+
+### Reportes de análisis técnico: GGAL e YPF
+- `GGAL_analisis_tecnico.html` y `YPF_analisis_tecnico.html`: análisis en BYMA y en ADR (EE.UU.). Incluyen:
+  - gráfico interactivo diario (2 años) y semanal (10 años)
+  - indicadores y niveles de soporte y resistencia
+  - ondas de Elliott: se prueban todas las combinaciones de conteo, se validan las reglas y se puntúan según Fibonacci
+- `fuentes/`: datos, textos y motor de los reportes. Para regenerarlos:
+  ```powershell
+  powershell -File fuentes\build.ps1
+  ```
+
+### Screener cuantitativo: acciones argentinas, CEDEARs y ETFs (`screener/`)
+Analiza unos 127 activos en dólares, sobre el subyacente:
+- riesgo: volatilidad, GARCH, drawdown, VaR y CVaR
+- estadística: estacionalidad, exponente de Hurst, régimen de Markov (HMM)
+- relativo: betas, pares cointegrados y CCL implícito de los CEDEARs
+- backtest de reglas técnicas y búsqueda de análogos históricos
+- Monte Carlo, perfil de volumen y fundamentales
+
+Con todo eso arma 5 filtros de oportunidades. Uso:
+```powershell
+cd screener
+powershell -ExecutionPolicy Bypass -File actualizar.ps1   # descarga los datos a screener/datos/ (no se versionan)
+start screener.html
+```
+Más detalles en `screener/LEEME.md`.
+
+## Aviso
+Herramienta de análisis con fines informativos y educativos. No constituye recomendación de inversión ni asesoramiento financiero. Los datos provienen de Yahoo Finance y Banco Comafi. Sus términos de uso no permiten redistribuirlos, por eso los datos del screener no se incluyen en este repositorio.

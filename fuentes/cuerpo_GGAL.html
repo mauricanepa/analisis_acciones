@@ -1,0 +1,127 @@
+<div class="wrap">
+  <h1>GGAL: Análisis Técnico</h1>
+  <p class="sub">Grupo Financiero Galicia · BYMA (pesos) y NASDAQ (ADR, US$) · datos diarios al cierre del <span id="asof"></span></p>
+
+  <h2>Resumen</h2>
+  <div class="card">
+    <p style="margin:0 0 8px">En los dos mercados la <b>tendencia de fondo es bajista</b>. En las últimas 3 semanas el precio dejó de caer y aparecen <b>señales de que la caída perdió fuerza</b>:</p>
+    <ul>
+      <li>El RSI se recuperó desde la zona de sobreventa (de ~25 a ~42 en el ADR).</li>
+      <li>El histograma del MACD está en positivo (cruce alcista por debajo de cero).</li>
+    </ul>
+    <p style="margin:8px 0 0">Todavía <b>no hay un cambio de tendencia confirmado</b>. Por ahora es un piso en formación dentro de una baja.</p>
+  </div>
+
+  <div class="grid2" style="margin-top:16px" id="summary"></div>
+
+  <h2 id="chartTop">Gráfico</h2>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Mercado" id="symSeg">
+      <button data-sym="GGAL" aria-pressed="true">NASDAQ (US$)</button>
+      <button data-sym="GGAL.BA" aria-pressed="false">BYMA ($)</button>
+    </div>
+    <div class="seg" role="group" aria-label="Temporalidad" id="tfSeg"><button data-tf="D" aria-pressed="true">Diario</button><button data-tf="W" aria-pressed="false">Semanal</button></div>
+    <div class="seg" role="group" aria-label="Período" id="rngSeg"></div>
+  </div>
+  <div class="card">
+    <div class="legend">
+      <span><i style="background:var(--up);height:8px;width:8px"></i>Vela alcista</span>
+      <span><i style="background:var(--down);height:8px;width:8px"></i>Vela bajista</span>
+      <span><i style="background:var(--s1)"></i>SMA 20<span id="smaUnit"></span></span>
+      <span><i style="background:var(--s2)"></i>SMA 50</span>
+      <span><i style="background:var(--s7)"></i>SMA 200</span>
+      <span id="legLevels"><span><i class="dash" style="border-color:var(--upText)"></i>Soporte</span>
+      <span style="margin-left:16px"><i class="dash" style="border-color:var(--downText)"></i>Resistencia</span></span><span id="legEW"><span><i style="background:var(--ink)"></i>Conteo de Elliott</span><span style="margin-left:16px"><i class="dash" style="border-color:var(--s1)"></i>Objetivo</span><span style="margin-left:16px"><i class="dash" style="border-color:var(--ink2)"></i>✕ Invalidación</span></span>
+    </div>
+    <div class="chartbox" id="chartbox"><svg id="chart" role="img" aria-label="Gráfico de velas con medias móviles, RSI y MACD"></svg><div id="tip"></div></div>
+    <p class="note" style="margin:6px 0 0">Paneles inferiores: RSI 14 (líneas en 30 y 70) y MACD 12/26/9 (línea MACD en azul, señal en naranja, histograma en barras). Pasá el mouse por el gráfico para ver los valores de cada vela. El gráfico semanal cubre 10 años y usa escala logarítmica.</p><p class="note" id="ewSelTxt" style="margin:6px 0 0"></p>
+  </div>
+
+
+  <section id="ewSection">
+  <h2>Ondas de Elliott</h2>
+  <div id="ewText"><!--EWTEXT--></div>
+  <div class="card" style="margin:16px 0">
+    <h3>Explorador de conteos: <span id="ewCtx"></span></h3>
+    <p class="note" style="margin:0 0 4px" id="ewStats"></p>
+    <p class="note" style="margin:0">Los conteos se calculan solos para el mercado y la temporalidad elegidos arriba del gráfico. Cambiá esos botones para ver los otros. Cómo se arman:</p>
+    <ul class="note">
+      <li>Los giros se marcan con varios umbrales de reversión, medidos como suba desde el mínimo: 10, 15, 20, 30 y 45% en diario; 15, 25, 35, 50, 75 y 100% en semanal.</li>
+      <li>El último tramo se prueba de dos formas: que siga en curso, o que ya haya girado.</li>
+      <li>Cada secuencia reciente de giros se prueba como impulso, impulso + A-B-C, A-B-C, y A-B-C + nuevo impulso.</li>
+      <li>Se descarta todo conteo que rompa una regla de Elliott. Los que quedan se puntúan según cuánto se acercan sus proporciones a las de Fibonacci.</li>
+    </ul>
+  </div>
+  <div id="ewTop"></div>
+  <details class="card"><summary>Todas las combinaciones probadas</summary><div class="scroll"><table id="ewAll"></table></div></details>
+  </section>
+  <h2>Indicadores</h2>
+  <div class="grid2" id="indTables"></div>
+
+  <h2>Niveles clave</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>NASDAQ (ADR, US$)</h3>
+      <table>
+        <tr><th>Tipo</th><th>Nivel</th><th>Referencia</th></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">35,2 – 38,1</td><td>Piso de octubre (ahora techo) y máximo del 23/10</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">≈ 32,5</td><td>SMA 50</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">29,5 – 31,0</td><td>Techo de las últimas 3 semanas y banda superior de Bollinger</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">25,6 – 25,9</td><td>Mínimos de esta semana</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">24,66</td><td>Mínimo del 25/11. Es el mínimo de 2 años (ya perforó el piso de oct-2025 en 26,06)</td></tr>
+      </table>
+      <p class="note">Si pierde 24,66 no hay soportes cercanos por debajo.</p>
+    </div>
+    <div class="card">
+      <h3>BYMA (pesos)</h3>
+      <table>
+        <tr><th>Tipo</th><th>Nivel</th><th>Referencia</th></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">5.710 – 6.280</td><td>Piso de octubre (ahora techo) y máximo del 23/10</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">≈ 5.450</td><td>SMA 50</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">5.140 – 5.355</td><td>Rechazos del 27/11 y 1/12, banda superior de Bollinger</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">4.480 – 4.520</td><td>Mínimos de esta semana</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">4.347,5</td><td>Mínimo del 25/11</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">3.990 – 4.100</td><td>Mínimos de sep/oct 2025, piso de 2 años (todavía no perforado)</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h2>Estructura de la tendencia</h2>
+  <div class="card">
+    <p style="margin:0">Desde el máximo de junio (US$ 58,14 en el ADR, $ 8.725 en BYMA) los máximos y los mínimos son cada vez más bajos:</p>
+    <ul>
+      <li><b>ADR, máximos:</b> 58,1 → 54,0 → 46,1 → 38,1</li>
+      <li><b>ADR, mínimos:</b> 47,8 → 40,6 → 35,2 → 24,7</li>
+      <li><b>BYMA, máximos:</b> 8.725 → 8.390 → 7.320 → 6.280</li>
+      <li><b>BYMA, mínimos:</b> 7.510 → 6.450 → 5.710 → 4.347</li>
+    </ul>
+  </div>
+
+  <h2>Comparación entre los dos mercados</h2>
+  <div class="card">
+    <ul>
+      <li><b>CCL implícito</b> (1 ADR = 10 acciones): <span id="ccl"></span>. En noviembre de 2025 era alrededor de $ 1.500.</li>
+      <li>Por esa suba del dólar, <b>en pesos el gráfico se ve mejor que en dólares</b>: el ADR ya rompió sus mínimos de 2025, y la acción local sigue unos $ 350–450 por encima de los suyos.</li>
+      <li>Para leer la tendencia real en moneda dura, el gráfico que manda es el del <b>ADR</b>.</li>
+    </ul>
+  </div>
+
+  <h2>Qué confirmaría cada escenario</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3 class="bull">▲ Rebote alcista</h3>
+      <p style="margin:0">El ADR cierra por encima de <b>US$ 31</b> (local por encima de <b>$ 5.355</b>) con volumen. Primer objetivo: la SMA 50 (≈ US$ 32,5 / $ 5.450). Si sigue, la zona de US$ 35–38. El MACD y la divergencia del RSI apoyan este escenario a corto plazo.</p>
+    </div>
+    <div class="card">
+      <h3 class="bear">▼ Sigue la baja</h3>
+      <p style="margin:0">El ADR cierra por debajo de <b>US$ 24,66</b> (local por debajo de <b>$ 4.347</b>). Eso anula el piso, y en el ADR no hay soportes cercanos por debajo. En pesos, el siguiente piso está en $ 4.000–4.100.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Mientras tanto</h3>
+    <p style="margin:0">Lateral entre US$ 25–31 y $ 4.350–5.350. Con un ATR de ~6% diario, cualquier stop debería tener en cuenta esa volatilidad.</p>
+  </div>
+
+  <p class="disc">Fuente: precios diarios de Yahoo Finance (GGAL y GGAL.BA), últimos 2 años. Indicadores calculados sobre precios de cierre: SMA simples, RSI de Wilder (14), MACD (12, 26, 9), Bollinger (20, 2σ), ATR (14), estocástico %K (14). Este documento es análisis técnico general con fines informativos; no es una recomendación de inversión ni asesoramiento financiero personalizado.</p>
+</div>
+

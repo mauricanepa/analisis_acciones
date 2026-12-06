@@ -1,0 +1,129 @@
+<div class="wrap">
+  <h1>YPF: Análisis Técnico</h1>
+  <p class="sub">YPF S.A. · BYMA (YPFD, pesos) y NYSE (ADR, US$) · datos diarios al cierre del <span id="asof"></span></p>
+
+  <h2>Resumen</h2>
+  <div class="card">
+    <p style="margin:0 0 8px">YPF venía en <b>tendencia alcista de largo plazo</b> (de US$ 23 en octubre 2025 a US$ 57,87 en septiembre 2026). Desde mediados de octubre tuvo una <b>corrección fuerte, de −42%</b> en el ADR, que rompió esa estructura:</p>
+    <ul>
+      <li>Perdió la SMA 200 y la SMA 50 ya cruzó por debajo de ella (<b>cruce de la muerte</b>). La tendencia de mediano plazo pasó a ser bajista.</li>
+      <li>La SMA 200 está casi plana: en el largo plazo todavía no hay una baja instalada. El ADR rinde −7% en un año y la acción local +4,5%.</li>
+    </ul>
+    <p style="margin:8px 0 0">A corto plazo aparecen <b>señales de agotamiento de la caída</b>. El RSI salió de sobreventa (23 → 35) y el histograma del MACD <b>se dio vuelta a positivo esta semana</b>. Hubo además un volumen muy alto en la zona de US$ 31–33. Todavía <b>no hay confirmación</b>: el rebote del 1/12 a US$ 35,86 fue rechazado.</p>
+  </div>
+
+  <div class="grid2" style="margin-top:16px" id="summary"></div>
+
+  <h2 id="chartTop">Gráfico</h2>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Mercado" id="symSeg">
+      <button data-sym="YPF" aria-pressed="true">NYSE (US$)</button>
+      <button data-sym="YPFD.BA" aria-pressed="false">BYMA ($)</button>
+    </div>
+    <div class="seg" role="group" aria-label="Temporalidad" id="tfSeg"><button data-tf="D" aria-pressed="true">Diario</button><button data-tf="W" aria-pressed="false">Semanal</button></div>
+    <div class="seg" role="group" aria-label="Período" id="rngSeg"></div>
+  </div>
+  <div class="card">
+    <div class="legend">
+      <span><i style="background:var(--up);height:8px;width:8px"></i>Vela alcista</span>
+      <span><i style="background:var(--down);height:8px;width:8px"></i>Vela bajista</span>
+      <span><i style="background:var(--s1)"></i>SMA 20<span id="smaUnit"></span></span>
+      <span><i style="background:var(--s2)"></i>SMA 50</span>
+      <span><i style="background:var(--s7)"></i>SMA 200</span>
+      <span id="legLevels"><span><i class="dash" style="border-color:var(--upText)"></i>Soporte</span>
+      <span style="margin-left:16px"><i class="dash" style="border-color:var(--downText)"></i>Resistencia</span></span><span id="legEW"><span><i style="background:var(--ink)"></i>Conteo de Elliott</span><span style="margin-left:16px"><i class="dash" style="border-color:var(--s1)"></i>Objetivo</span><span style="margin-left:16px"><i class="dash" style="border-color:var(--ink2)"></i>✕ Invalidación</span></span>
+    </div>
+    <div class="chartbox" id="chartbox"><svg id="chart" role="img" aria-label="Gráfico de velas con medias móviles, RSI y MACD"></svg><div id="tip"></div></div>
+    <p class="note" style="margin:6px 0 0">Paneles inferiores: RSI 14 (líneas en 30 y 70) y MACD 12/26/9 (línea MACD en azul, señal en naranja, histograma en barras). Pasá el mouse por el gráfico para ver los valores de cada vela. El gráfico semanal cubre 10 años y usa escala logarítmica.</p><p class="note" id="ewSelTxt" style="margin:6px 0 0"></p>
+  </div>
+
+
+  <section id="ewSection">
+  <h2>Ondas de Elliott</h2>
+  <div id="ewText"><!--EWTEXT--></div>
+  <div class="card" style="margin:16px 0">
+    <h3>Explorador de conteos: <span id="ewCtx"></span></h3>
+    <p class="note" style="margin:0 0 4px" id="ewStats"></p>
+    <p class="note" style="margin:0">Los conteos se calculan solos para el mercado y la temporalidad elegidos arriba del gráfico. Cambiá esos botones para ver los otros. Cómo se arman:</p>
+    <ul class="note">
+      <li>Los giros se marcan con varios umbrales de reversión, medidos como suba desde el mínimo: 10, 15, 20, 30 y 45% en diario; 15, 25, 35, 50, 75 y 100% en semanal.</li>
+      <li>El último tramo se prueba de dos formas: que siga en curso, o que ya haya girado.</li>
+      <li>Cada secuencia reciente de giros se prueba como impulso, impulso + A-B-C, A-B-C, y A-B-C + nuevo impulso.</li>
+      <li>Se descarta todo conteo que rompa una regla de Elliott. Los que quedan se puntúan según cuánto se acercan sus proporciones a las de Fibonacci.</li>
+    </ul>
+  </div>
+  <div id="ewTop"></div>
+  <details class="card"><summary>Todas las combinaciones probadas</summary><div class="scroll"><table id="ewAll"></table></div></details>
+  </section>
+  <h2>Indicadores</h2>
+  <div class="grid2" id="indTables"></div>
+
+  <h2>Niveles clave</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>NYSE (ADR, US$)</h3>
+      <table>
+        <tr><th>Tipo</th><th>Nivel</th><th>Referencia</th></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">46,2 – 48,4</td><td>SMA 200 y mínimo del 2/10 (ahora techo)</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">≈ 43,4</td><td>SMA 50</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">37,9 – 39,4</td><td>Máximo de 20 ruedas (39,12) y banda superior de Bollinger</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">35,5 – 35,9</td><td>Rechazo del 1 y 2/12</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">30,7 – 31,6</td><td>Mínimos del 25/11 y del 4/12. Hubo volumen alto en esta zona</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">28,8</td><td>Máximo de octubre 2025 (antiguo techo)</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">23 – 24</td><td>Mínimos de octubre 2025, origen de la suba</td></tr>
+      </table>
+      <p class="note">El ADR ya perforó los mínimos de enero y marzo 2026 (32,7 y 33,4). Ahora esa zona funciona como resistencia cercana.</p>
+    </div>
+    <div class="card">
+      <h3>BYMA (YPFD, pesos)</h3>
+      <table>
+        <tr><th>Tipo</th><th>Nivel</th><th>Referencia</th></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">7.875</td><td>Mínimo del 2/10 (ahora techo)</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">7.175 – 7.280</td><td>Máximo de 20 ruedas, SMA 200 y SMA 50 juntas</td></tr>
+        <tr><td class="bear">Resistencia</td><td class="n">6.275 – 6.545</td><td>Rechazos del 24/11 y 1/12, banda superior de Bollinger</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">5.445 – 5.565</td><td>Mínimos del 25/11 y del 4/12</td></tr>
+        <tr><td class="bull">Soporte</td><td class="n">4.980 – 5.065</td><td>Mínimos de enero y marzo 2026 (todavía no perforados)</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h2>Estructura de la tendencia</h2>
+  <div class="card">
+    <p style="margin:0">Hasta mediados de octubre los mínimos eran cada vez más altos (tendencia alcista). En noviembre <b>se perdió el mínimo del 2/10</b> (US$ 48,36 / $ 7.875), y eso cortó la estructura:</p>
+    <ul>
+      <li><b>ADR, mínimos (suba):</b> 23,0 → 32,7 → 33,4 → 39,4 → 44,0 → 47,9 → 48,4, y luego la ruptura a <b>30,7</b></li>
+      <li><b>ADR, máximos:</b> 57,5 (jun) → 57,9 (sep) → 53,0 (oct) → 39,1 → 35,9: máximos cada vez más bajos</li>
+      <li><b>BYMA, mínimos:</b> 4.980 → 5.755 → 6.900 → 7.600 → 7.875, y luego la ruptura a <b>5.445</b></li>
+      <li><b>BYMA, máximos:</b> 9.220 (sep) → 8.560 (oct) → 7.175 → 6.300</li>
+    </ul>
+  </div>
+
+  <h2>Comparación entre los dos mercados</h2>
+  <div class="card">
+    <ul>
+      <li><b>CCL implícito</b> (con una relación de 10 acciones por ADR, que es la que surge de los precios en Yahoo Finance): <span id="ccl"></span>. Está en línea con el de GGAL (≈ $ 1.755).</li>
+      <li>Por la suba del dólar, <b>en pesos el gráfico se ve mejor</b>: la acción local rinde +4,5% en un año y está a −19% de su SMA 200, mientras que el ADR rinde −7% y está a −28%.</li>
+      <li>El ADR ya perdió los mínimos de enero y marzo 2026. La acción local todavía está por encima de los suyos ($ 4.980 – 5.065).</li>
+      <li>Frente a GGAL, YPF está <b>en mejor posición de largo plazo</b>: su SMA 200 está plana, no cayendo, y su rendimiento a un año es mucho menos negativo.</li>
+    </ul>
+  </div>
+
+  <h2>Qué confirmaría cada escenario</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3 class="bull">▲ Rebote alcista</h3>
+      <p style="margin:0">El ADR cierra por encima de <b>US$ 35,9</b> (local por encima de <b>$ 6.300</b>). Primer objetivo: la zona de US$ 38–39 ($ 6.550). Superar <b>US$ 39,12</b> ($ 7.175) confirmaría un piso de mediano plazo. Después vienen la SMA 50 y la SMA 200 (US$ 43–46). El MACD recién cruzado y el RSI saliendo de sobreventa apoyan este escenario a corto plazo.</p>
+    </div>
+    <div class="card">
+      <h3 class="bear">▼ Sigue la baja</h3>
+      <p style="margin:0">El ADR cierra por debajo de <b>US$ 30,7</b> (local por debajo de <b>$ 5.445</b>). Eso anula el piso de noviembre. Los siguientes soportes son US$ 28,8 y después la zona de US$ 23–24, donde empezó la suba de 2025. En pesos, el siguiente piso está en $ 4.980–5.065.</p>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Mientras tanto</h3>
+    <p style="margin:0">Lateral entre US$ 30,7–35,9 y $ 5.445–6.300. El ATR es de ~6% diario, así que cualquier stop debería tener en cuenta esa volatilidad.</p>
+  </div>
+
+  <p class="disc">Fuente: precios diarios de Yahoo Finance (YPF y YPFD.BA), últimos 2 años. Indicadores calculados sobre precios de cierre: SMA simples, RSI de Wilder (14), MACD (12, 26, 9), Bollinger (20, 2σ), ATR (14), estocástico %K (14). Este documento es análisis técnico general con fines informativos; no es una recomendación de inversión ni asesoramiento financiero personalizado.</p>
+</div>
+

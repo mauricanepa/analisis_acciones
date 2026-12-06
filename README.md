@@ -2,6 +2,14 @@
 
 Herramientas de análisis técnico y cuantitativo en HTML + JavaScript. No hace falta instalar nada: los reportes se abren en el navegador y los datos se bajan con PowerShell desde Yahoo Finance.
 
+## Cómo usarlo (Windows)
+Hacé doble clic en **`iniciar.bat`**. Hace tres cosas:
+1. levanta un servidor local en `http://localhost:8090` y abre el navegador
+2. actualiza todos los datos en segundo plano (unos 4 minutos) y recarga la página al terminar
+3. agrega en cada página un botón **⟳ Actualizar datos** para volver a bajar precios cuando quieras
+
+Si no querés que actualice al arrancar, usá `iniciar.bat rapido`. Para cerrar el servidor, cerrá la ventana o apretá Ctrl+C.
+
 ## Contenido
 
 ### Reportes de análisis técnico: GGAL e YPF

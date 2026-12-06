@@ -11,5 +11,5 @@ foreach($tk in "GGAL","YPF"){
  $body=[IO.File]::ReadAllText("$f\cuerpo_$tk.html")
  $ewt="$f\elliott_$tk.html"; if(Test-Path $ewt){ $body=$body.Replace('<!--EWTEXT-->',[IO.File]::ReadAllText($ewt)) }
  $s=$js.Replace('/*DIARIO*/',[IO.File]::ReadAllText("$f\diario_$tk.json").Trim()).Replace('/*SEMANAL*/',[IO.File]::ReadAllText("$f\semanal_$tk.json").Trim()).Replace('/*CFG*/',$cfgs[$tk])
- $html="<!DOCTYPE html>`n<html lang=`"es`">`n<head>`n<meta charset=`"utf-8`">`n<meta name=`"viewport`" content=`"width=device-width, initial-scale=1`">`n<title>$($titles[$tk])</title>`n<style>$css</style>`n</head>`n<body>`n$body<script>`n$s</script>`n</body>`n</html>`n"
+ $html="<!DOCTYPE html>`n<html lang=`"es`">`n<head>`n<meta charset=`"utf-8`">`n<meta name=`"viewport`" content=`"width=device-width, initial-scale=1`">`n<title>$($titles[$tk])</title>`n<style>$css</style>`n</head>`n<body>`n$body<script>`n$s</script>`n<script src=`"actualizar.js`"></script>`n</body>`n</html>`n"
  [IO.File]::WriteAllText("$root\$($tk)_analisis_tecnico.html",$html,$enc); "$tk ok" }

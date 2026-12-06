@@ -295,7 +295,7 @@ function stats(sym){
   return {n,last:c[n],m20,sd,atr,stoch:(c[n]-ll)/(hh-ll)*100,ret:p=>c[n]/c[n-p]-1};
 }
 const [SYM_US,SYM_AR]=CFG.syms;
-document.getElementById('asof').textContent=fdate(SD(SYM_US).rows.at(-1).d)+' (viernes)';
+{const d=SD(SYM_US).rows.at(-1).d;document.getElementById('asof').textContent=fdate(d)+' ('+['domingo','lunes','martes','miércoles','jueves','viernes','sábado'][new Date(d+'T12:00:00Z').getUTCDay()]+')';}
 const sumEl=document.getElementById('summary'),indEl=document.getElementById('indTables');
 for(const sym of CFG.syms){
   const s=SD(sym),st=stats(sym),cf=CFG[sym],n=st.n,d=cf.dec;
@@ -577,5 +577,6 @@ bindSeg('rngSeg',b=>cur.n=+b.dataset.n);
 window.addEventListener('resize',render);
 renderRangeButtons();renderEW();render();
 </script>
+<script src="actualizar.js"></script>
 </body>
 </html>

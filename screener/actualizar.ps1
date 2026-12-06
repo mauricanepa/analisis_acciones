@@ -1,4 +1,4 @@
-# Descarga precios (Yahoo Finance) y fundamentales para el universo de universo.csv
+﻿# Descarga precios (Yahoo Finance) y fundamentales para el universo de universo.csv
 # y genera datos\datos.js para screener.html.
 # Uso:  powershell -ExecutionPolicy Bypass -File actualizar.ps1
 $ErrorActionPreference = 'Stop'

@@ -17,8 +17,15 @@ $('meta').textContent = `${A.length} activos analizados (${A.filter(a => a.tipo 
 // ---- tarjetas de perfiles ----
 const chip = s => s ? `<span class="chip">${s}</span>` : '';
 const tag = a => `<span class="tag t-${a.tipo}">${a.tipo}</span>`;
-$('profiles').innerHTML = Q.PROFILES.map(P => `<div class="card prof"><h3>${P.name} <span class="cnt">${P.list.length}</span></h3><p class="note">${P.desc}</p>
+$('profiles').innerHTML = Q.PROFILES.map(P => `<div class="card prof${P.short ? ' short' : ''}"><h3>${P.short ? '▼ ' : ''}${P.name} <span class="cnt">${P.list.length}</span></h3><p class="note">${P.desc}</p>
   <table class="mini">${P.list.slice(0, 8).map((a, i) => `<tr data-sim="${a.sim}"><td class="rk">${i + 1}</td><td><b>${a.sim}</b> ${tag(a)}${a.partial ? ' <span class="note" title="sin fundamentales: puntaje solo técnico">(solo técnico)</span>' : ''}<div class="why">${P.why(a).map(chip).join('')}</div>${a.flags.length ? `<div class="flag">⚠ ${a.flags.join(' · ')}</div>` : ''}</td><td class="n">${nf(a.score, 0)}</td></tr>`).join('') || '<tr><td class="note">Ningún activo cumple hoy las condiciones.</td></tr>'}</table></div>`).join('');
+
+// ---- Elliott: etiqueta de señal ----
+const ewTxt = x => x >= 0.3 ? 'alcista fuerte' : x >= 0.1 ? 'alcista' : x <= -0.3 ? 'bajista fuerte' : x <= -0.1 ? 'bajista' : 'neutral';
+function ewTag(a) { if (!a.ew) return '–'; const x = a.ew.signal, r = a.ew.ref;
+  return `<span class="${x >= 0.1 ? 'pos' : x <= -0.1 ? 'neg' : 'note'}" title="${r ? (r === a.ew.D.best ? 'diario' : 'semanal') + ': ' + r.pattern + ' · onda ' + r.cur + ' · ' + r.why : ''}">${x >= 0.3 ? '▲▲' : x >= 0.1 ? '▲' : x <= -0.3 ? '▼▼' : x <= -0.1 ? '▼' : '·'} ${nf(x, 2)}</span>`; }
+
+const optMain = a => a.opt ? (a.opt.us && a.opt.us.main.atm ? a.opt.us : a.opt.ba && a.opt.ba.main.atm ? a.opt.ba : a.opt.us || a.opt.ba) : null;
 
 // ---- ranking general ----
 const COLS = [
@@ -37,8 +44,12 @@ const COLS = [
   ['quality', 'Calidad', a => a.sc.quality, a => nf(a.sc.quality, 0)],
   ['edge', 'Análogos 60d', a => a.analog ? a.analog.avg60 : null, a => a.analog ? `<span class="${cls(a.analog.edge60)}">${pc(a.analog.avg60)}</span>` : '–'],
   ['mc', 'P(sube 60d)', a => a.mc.pUp, a => pp(a.mc.pUp)],
+  ['ew', 'Elliott', a => a.ew ? a.ew.signal : null, a => ewTag(a)],
+  ['iv', 'Vol. impl.', a => optMain(a) ? optMain(a).main.atm : null, a => { const o = optMain(a); return o && o.main.atm ? `${pp(o.main.atm)}${o.ivrv ? `<span class="note"> ×${nf(o.ivrv, 1)}</span>` : ''}` : '–'; }],
+  ['pcr', 'Put/call', a => optMain(a) ? optMain(a).pcrVol : null, a => { const o = optMain(a); return o && o.pcrVol != null ? `<span class="${o.pcrVol > 1.3 ? 'neg' : o.pcrVol < 0.6 ? 'pos' : ''}">${nf(o.pcrVol, 2)}</span>` : '–'; }],
   ['brecha', 'CEDEAR vs prom.', a => a.cedear && a.tipo !== 'ARG' ? a.cedear.dev : null, a => a.cedear && a.tipo !== 'ARG' ? `<span class="${a.cedear.dev < -0.015 ? 'pos' : a.cedear.dev > 0.015 ? 'neg' : ''}">${pc(a.cedear.dev)}</span>` : '–'],
-  ['score', 'Puntaje', a => a.score, a => `<b>${nf(a.score, 0)}</b>`]
+  ['score', 'Puntaje', a => a.score, a => `<b>${nf(a.score, 0)}</b>`],
+  ['short', 'Puntaje short', a => a.shortScore, a => `<span class="${a.shortScore >= 65 ? 'neg' : ''}">${nf(a.shortScore, 0)}</span>`]
 ];
 let sortK = 'score', sortDir = -1;
 function renderTable() {
@@ -80,6 +91,11 @@ function lineChart(svg, W, H, series, opt = {}) { // series: [{y:[], color, w, d
   (opt.hl || []).forEach(h => { svgEl(svg, 'line', { x1: mL, x2: mL + pw, y1: y(h.v), y2: y(h.v), stroke: h.color, 'stroke-dasharray': '5 4', 'stroke-width': 1.25 }); svgEl(svg, 'text', { x: mL + 4, y: y(h.v) - 4, style: `fill:${h.color};font-weight:600` }).textContent = h.label; });
   series.forEach(s => { let d = ''; s.y.forEach((v, i) => { if (v == null) return; d += (d ? 'L' : 'M') + x(i).toFixed(1) + ',' + y(v).toFixed(1); }); svgEl(svg, 'path', { d, fill: 'none', stroke: s.color, 'stroke-width': s.w || 1.75, 'stroke-dasharray': s.dash || '' }); });
   if (opt.xlab) opt.xlab.forEach(([i, t]) => svgEl(svg, 'text', { x: x(i), y: H - 5, 'text-anchor': 'middle' }).textContent = t);
+  if (opt.pts && opt.pts.length) { // conteo de Elliott: línea entre pivotes y etiquetas
+    svgEl(svg, 'path', { d: opt.pts.map((p, j) => (j ? 'L' : 'M') + x(p.i).toFixed(1) + ',' + y(p.v).toFixed(1)).join(''), fill: 'none', stroke: 'var(--s1)', 'stroke-width': 2, 'stroke-dasharray': '' });
+    opt.pts.forEach((p, j) => { const hi =j > 0 ? p.v > opt.pts[j - 1].v : (opt.pts[1] ? p.v > opt.pts[1].v : true);
+      svgEl(svg, 'circle', { cx: x(p.i), cy: y(p.v), r: 3, fill: 'var(--s1)' });
+      if (p.label) { const t = svgEl(svg, 'text', { x: x(p.i), y: y(p.v) + (hi ? -8 : 16), 'text-anchor': 'middle', style: 'font-weight:700;font-size:13px;fill:var(--s1)' }); t.textContent = p.label; } }); }
 }
 function bars(svg, W, H, vals, labels, opt = {}) { svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = ''; const mT = 10, mB = 22, ph = H - mT - mB, n = vals.length, bw = W / n;
   const mx = Math.max(...vals.map(v => Math.abs(v || 0)), 1e-9), y0 = mT + ph / 2, sc = ph / 2 / mx; svgEl(svg, 'line', { x1: 0, x2: W, y1: y0, y2: y0, stroke: 'var(--axis)' });
@@ -93,8 +109,8 @@ function showDetail(sim) {
   $('detail').style.display = '';
   const bt = Object.values(a.bt.rules);
   $('dTitle').innerHTML = `${a.sim} ${tag(a)} <span class="note">${a.sector}${a.usd ? ' · subyacente ' + a.usd : ''}${a.conv ? ' · convertido a US$ con el CCL de GGAL' : ''}</span>`;
-  $('dHead').innerHTML = `<div class="big">US$ ${px(a.last)}</div><div class="note">al ${a.date}</div><div class="score">Puntaje ${nf(a.score, 0)}</div>${a.flags.length ? `<div class="flag">⚠ ${a.flags.join(' · ')}</div>` : ''}
-    <div class="factors">${[['Momentum', a.sc.mom], ['Tendencia', a.sc.trend], ['Valor', a.sc.value], ['Calidad', a.sc.quality], ['Crecimiento', a.sc.growth], ['Análogos', a.sc.edge], ['Riesgo/retorno', a.sc.risk], ['Monte Carlo', a.sc.mc]].map(([k, v]) => `<div class="fac"><span>${k}</span><div class="bar"><i style="width:${v == null ? 0 : v}%"></i></div><b>${v == null ? '–' : nf(v, 0)}</b></div>`).join('')}</div>`;
+  $('dHead').innerHTML = `<div class="big">US$ ${px(a.last)}</div><div class="note">al ${a.date}</div><div class="score">Puntaje ${nf(a.score, 0)} · <span class="${a.shortScore >= 65 ? 'neg' : ''}">puntaje short ${nf(a.shortScore, 0)}</span></div>${a.flags.length ? `<div class="flag">⚠ ${a.flags.join(' · ')}</div>` : ''}
+    <div class="factors">${[['Momentum', a.sc.mom], ['Tendencia', a.sc.trend], ['Valor', a.sc.value], ['Calidad', a.sc.quality], ['Crecimiento', a.sc.growth], ['Análogos', a.sc.edge], ['Riesgo/retorno', a.sc.risk], ['Monte Carlo', a.sc.mc], ['Elliott', a.sc.elliott]].map(([k, v]) => `<div class="fac"><span>${k}</span><div class="bar"><i style="width:${v == null ? 0 : v}%"></i></div><b>${v == null ? '–' : nf(v, 0)}</b></div>`).join('')}</div>`;
   // gráfico de precio
   const sl = arr => arr.slice(k0); const xl = []; let pm = -1; for (let i = k0; i < n; i++) { const d = new Date(s.t[i] * 86400000); if (d.getUTCMonth() !== pm && d.getUTCMonth() % 3 === 0 && i > k0 + 5) xl.push([i - k0, MES[d.getUTCMonth()] + ' ' + String(d.getUTCFullYear()).slice(2)]); pm = d.getUTCMonth(); }
   lineChart($('cPrice'), 760, 300, [{ y: sl(s.c), color: 'var(--ink)', w: 1.5 }, { y: sl(I.sma50), color: 'var(--s2)' }, { y: sl(I.sma200), color: 'var(--s7)' }], { log: true, xlab: xl, hband: { lo: a.vp.vaLo, hi: a.vp.vaHi, color: 'var(--s1)' }, hl: [{ v: a.vp.poc, label: 'POC', color: 'var(--s1)' }, a.vwapHi ? { v: a.vwapHi, label: 'VWAP desde máx.', color: 'var(--downText)' } : null, a.vwapLo ? { v: a.vwapLo, label: 'VWAP desde mín.', color: 'var(--upText)' } : null].filter(Boolean) });
@@ -115,7 +131,7 @@ function showDetail(sim) {
     ['Régimen (HMM 2 estados, semanal)', `${pp(a.hmm.pBull)} alcista`, `alcista: ${pc(a.hmm.muBull, 2)}/sem · bajista: ${pc(a.hmm.muBear, 2)}/sem`], ['Persistencia de régimen', `${pp(a.hmm.stayBull)} / ${pp(a.hmm.stayBear)}`, 'probabilidad de seguir en el mismo estado la semana siguiente'],
     ['Mes actual (' + MES[mNow] + ')', `prom. ${pc(a.season[mNow].avg)}`, `positivo ${Math.round((a.season[mNow].hit || 0) * a.season[mNow].n)} de ${a.season[mNow].n} años`]]);
   const r = a.rel;
-  $('pRel').innerHTML = kv([['Beta / correlación vs S&P 500', r.spy ? `${nf(r.spy.beta, 2)} / ${nf(r.spy.corr, 2)}` : '–'], ['Beta / correlación vs emergentes (EEM)', r.eem ? `${nf(r.eem.beta, 2)} / ${nf(r.eem.corr, 2)}` : '–'], ['Beta / correlación vs Argentina (ARGT)', r.argt ? `${nf(r.argt.beta, 2)} / ${nf(r.argt.corr, 2)}` : '–', 'sensibilidad al riesgo argentino'],
+  $('pRel').innerHTML = kv([a.macro ? ['Sensibilidad al dólar (DXY)', nf(a.macro.dxy, 2), `% por cada 1% que sube el DXY · t = ${nf(a.macro.tDxy, 1)}${Math.abs(a.macro.tDxy) < 1.5 ? ' (poco significativa)' : ''}`] : null, a.macro ? ['Sensibilidad a la tasa a 10 años', pc(a.macro.rate, 2), `por cada +10 pb · t = ${nf(a.macro.tRate, 1)}${Math.abs(a.macro.tRate) < 1.5 ? ' (poco significativa)' : ''}`] : null, a.macro && a.macro.viento ? ['Viento macro (3 meses)', `<span class="${cls(a.macro.viento.total)}">${pc(a.macro.viento.total)}</span>`, `si el dólar y la tasa a 10 años siguen como en los últimos 3 meses: dólar ${pc(a.macro.viento.efD)} · tasas ${pc(a.macro.viento.efR)}`] : null,['Beta / correlación vs S&P 500', r.spy ? `${nf(r.spy.beta, 2)} / ${nf(r.spy.corr, 2)}` : '–'], ['Beta / correlación vs emergentes (EEM)', r.eem ? `${nf(r.eem.beta, 2)} / ${nf(r.eem.corr, 2)}` : '–'], ['Beta / correlación vs Argentina (ARGT)', r.argt ? `${nf(r.argt.beta, 2)} / ${nf(r.argt.corr, 2)}` : '–', 'sensibilidad al riesgo argentino'],
     r.oil ? ['Beta / correlación vs petróleo WTI', `${nf(r.oil.beta, 2)} / ${nf(r.oil.corr, 2)}`] : null,
     a.cedear ? [a.tipo === 'ARG' ? 'CCL implícito local vs ADR' : 'CCL implícito del CEDEAR', `$ ${nf(a.cedear.cclImp, 0)}`, `ratio ${nf(a.cedear.ratio, a.cedear.ratio % 1 ? 1 : 0)}${a.cedear.ratioInfer ? ' (inferido)' : ''} · brecha ${pc(a.cedear.brecha)} (prom. 60d ${pc(a.cedear.brechaAvg)})`] : null,
     ...Q.pairs.filter(p => p.coint && (p.a === a.sim || p.b === a.sim)).slice(0, 4).map(p => [`Par cointegrado ${p.a}/${p.b}`, `z = ${nf(p.z, 2)}`, `vida media ${p.halfLife ? nf(p.halfLife, 0) + ' días' : '–'}`])]);
@@ -131,8 +147,85 @@ function showDetail(sim) {
     ['Crecimiento de ventas / ganancias', `${pc(f.revG, 0)} / ${pc(f.epsG, 0)}`], ['Dividendo', pp(f.dy, 2)], ['Precio objetivo promedio de analistas', f.target ? `${px(f.target)} (${pc(f.upside, 0)})` : '–', f.nAn ? `${f.nAn} analistas · recomendación ${nf(f.rec, 1)} (1 = compra, 5 = venta)` : null], ['Capitalización', f.mcap ? 'US$ ' + nf(f.mcap / 1e9, 1) + ' mil M' : '–'],
     ['Balance usado', f.balance ? `${f.balance} · en ${f.cur}` : '–', f.cur && f.cur !== 'USD' ? `convertido a USD a ${nf(f.fx, 2)} ${f.cur}/US$${f.cur === 'ARS' ? ' (CCL)' : ''}; resultados de los últimos 12 meses` : 'resultados de los últimos 12 meses']])
     + `<p class="note">Percentiles en el universo: valor ${nf(a.sc.value, 0)} · calidad ${nf(a.sc.quality, 0)} · crecimiento ${nf(a.sc.growth, 0)} · recorrido según analistas ${nf(a.sc.analysts, 0)}.</p>` : '<p class="note">Sin datos fundamentales (ETF, o acción argentina sin ADR).</p>';
+  curA = a; renderEW(); opMkt = a.opt && a.opt.us ? 'us' : 'ba'; renderOpt();
+  if (window.HIPO) { const hs = window.HIPO.porSim(a.sim).slice(-6).reverse(); if (hs.length) $('dHead').insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><div class="note"><b>Hipótesis sobre ${a.sim}</b></div>${hs.map(({ h, r }) => `<div class="note">${h.fecha} · ${h.texto} → <b class="${r.estado === 'acierto' ? 'pos' : r.estado === 'error' ? 'neg' : ''}">${r.estado}</b> (${pc(r.ret)})</div>`).join('')}</div>`); }
   $('detail').scrollIntoView({ behavior: 'smooth' });
 }
+// ---- detalle: ondas de Elliott ----
+let curA = null, ewTF = 'D';
+$('ewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; ewTF = b.dataset.tf; $('ewSeg').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderEW(); });
+const ruleIco = st => st === true ? '<span class="pos">✓</span>' : st === false ? '<span class="neg">✗</span>' : st === 'pend' ? '<span class="note" title="pendiente">…</span>' : '<span class="flag" title="advertencia">!</span>';
+function renderEW() {
+  const a = curA; if (!a) return; const E = a.ew;
+  if (!E) { $('pEW').innerHTML = '<p class="note">Sin conteos de Elliott para este activo.</p>'; $('pEWalt').innerHTML = ''; $('cEW').innerHTML = ''; return; }
+  const T = ewTF === 'D' ? E.D : E.W, c = T.best, s = a.s;
+  const rows = ewTF === 'D' ? EWQ.rowsOf(s) : EWQ.weekly(EWQ.rowsOf(s)), n = rows.length;
+  const k0 = ewTF === 'D' ? Math.max(0, Math.min(c ? c.points[0].i - 15 : n - 252, n - 252)) : 0;
+  const xl = []; let pm = -1; for (let i = k0; i < n; i++) { const d = new Date(rows[i].t * 86400000), m = d.getUTCMonth(); if (m !== pm && (ewTF === 'D' ? m % 3 === 0 : m === 0) && i > k0 + 3) xl.push([i - k0, (ewTF === 'D' ? MES[m] + ' ' : '') + String(d.getUTCFullYear()).slice(ewTF === 'D' ? 2 : 0)]); pm = m; }
+  const hl = c ? [...c.targets.map(t => ({ v: t.p, label: t.r, color: 'var(--upText)' })), c.inval ? { v: c.inval, label: 'invalidación', color: 'var(--downText)' } : null].filter(h => h && h.v > 0) : [];
+  lineChart($('cEW'), 760, 300, [{ y: rows.slice(k0).map(r => r.c), color: 'var(--ink2)', w: 1.25 }], { log: ewTF === 'W', xlab: xl, hl, pts: c ? c.points.filter(p => p.i >= k0).map(p => ({ i: p.i - k0, v: p.p, label: p.label })) : [] });
+  $('ewSel').innerHTML = `Señal combinada <b>${ewTag(a)}</b> (${ewTxt(E.signal)}) · sesgo ${nf(E.bias, 2)} × confianza ${nf(E.conf, 2)}`;
+  if (!c) { $('pEW').innerHTML = '<p class="note">No hay conteos válidos en este marco temporal.</p>'; $('pEWalt').innerHTML = ''; return; }
+  const last = a.last;
+  $('pEW').innerHTML = kv([['Conteo con mejor ajuste', c.pattern], ['Onda en curso', `${c.cur} (${c.curDir})`, c.why], ['Puntaje del conteo', nf(c.score, 2), `zigzag ${c.thrs.map(t => Math.round(t * 100) + '%').join(', ')} · variante "${c.variant}"`],
+    ['Sesgo del marco ' + (ewTF === 'D' ? 'diario' : 'semanal'), `${nf(T.bias, 2)}`, `confianza ${nf(T.conf, 2)} · ${T.n} conteos válidos · acuerdo ${pp(T.agree)}`],
+    ...c.targets.map(t => [`Objetivo: ${t.r}`, px(t.p), pc(t.p / last - 1)]), c.inval ? ['Invalidación', px(c.inval), pc(c.inval / last - 1)] : null,
+    E.rr != null && T === (E.ref === E.D.best ? E.D : E.W) ? ['Objetivo / invalidación', nf(E.rr, 1) + ' a 1', 'recorrido al objetivo más cercano contra distancia a la invalidación'] : null])
+    + `<table class="kv" style="margin-top:6px">${c.rules.map(r => `<tr><td>${ruleIco(r.state)} ${r.name}</td></tr>`).join('')}${c.guides.map(g => `<tr><td class="note">${g.name}: ${nf(g.r, 3)} · ajuste ${nf(g.sc, 2)}</td></tr>`).join('')}</table>`;
+  $('pEWalt').innerHTML = `<div class="note">Mejores conteos alternativos (los que pesan en la señal)</div><table class="kv"><tr><th>Conteo</th><th>Onda</th><th class="n">Sesgo</th><th class="n">Puntaje</th></tr>${T.top.map(x => `<tr><td>${x.pattern}<div class="note">desde ${px(x.points[0].p)} (${x.points[0].d})</div></td><td>${x.cur}</td><td class="n ${x.bias > 0 ? 'pos' : x.bias < 0 ? 'neg' : ''}">${nf(x.bias, 1)}</td><td class="n">${nf(x.score, 2)}</td></tr>`).join('')}</table>
+    <p class="note">Elliott es interpretativo: varios conteos pueden ser válidos a la vez. Por eso la señal pondera los mejores en lugar de elegir uno, y conviene vigilar la invalidación.</p>`;
+}
+
+// ---- detalle: opciones ----
+let opMkt = 'us';
+$('opSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; opMkt = b.dataset.m; renderOpt(); });
+function oiChart(svg, rows, S, mp, useVol, W = 380, H = 230) {
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.innerHTML = ''; const r = rows.filter(x => x.K > S * 0.7 && x.K < S * 1.35 && (useVol ? x.cv + x.pv : x.c + x.p) > 0); if (!r.length) { svgEl(svg, 'text', { x: 10, y: 20 }).textContent = 'sin datos de esta cadena'; return; }
+  const mL = 8, mR = 8, mT = 10, mB = 22, pw = W - mL - mR, ph = H - mT - mB, k0 = Math.min(...r.map(x => x.K), S), k1 = Math.max(...r.map(x => x.K), S);
+  const x = k => mL + (k - k0) / ((k1 - k0) || 1) * pw, vc = x2 => useVol ? x2.cv : x2.c, vp = x2 => useVol ? x2.pv : x2.p, mx = Math.max(...r.map(x2 => Math.max(vc(x2), vp(x2))), 1), y0 = mT + ph / 2, sc = ph / 2 / mx, bw = Math.max(2, pw / r.length * 0.7);
+  svgEl(svg, 'line', { x1: mL, x2: mL + pw, y1: y0, y2: y0, stroke: 'var(--axis)' });
+  r.forEach(o => { if (vc(o)) svgEl(svg, 'rect', { x: x(o.K) - bw / 2, width: bw, y: y0 - vc(o) * sc, height: Math.max(1, vc(o) * sc), fill: 'var(--up)', opacity: .85 }); if (vp(o)) svgEl(svg, 'rect', { x: x(o.K) - bw / 2, width: bw, y: y0, height: Math.max(1, vp(o) * sc), fill: 'var(--down)', opacity: .85 }); });
+  const vl = (k, col, lab, dy) => { svgEl(svg, 'line', { x1: x(k), x2: x(k), y1: mT, y2: mT + ph, stroke: col, 'stroke-dasharray': '4 3', 'stroke-width': 1.25 }); svgEl(svg, 'text', { x: x(k) + 3, y: mT + 10 + dy, style: `fill:${col};font-weight:700` }).textContent = lab; };
+  vl(S, 'var(--s1)', 'precio', 0); if (mp) vl(mp, 'var(--s2)', 'max pain', 12);
+  const ticks = 5; for (let i = 0; i <= ticks; i++) { const k = k0 + (k1 - k0) * i / ticks; svgEl(svg, 'text', { x: x(k), y: H - 6, 'text-anchor': 'middle' }).textContent = nf(k, k < 20 ? 1 : 0); }
+  svgEl(svg, 'text', { x: mL, y: mT + 8 }).textContent = useVol ? '▲ calls (volumen)' : '▲ calls (interés abierto)'; svgEl(svg, 'text', { x: mL, y: H - mB - 2 }).textContent = useVol ? '▼ puts (volumen)' : '▼ puts (interés abierto)';
+}
+function renderOpt() {
+  const a = curA; if (!a) return; const O = a.opt || {}, has = { us: !!O.us, ba: !!O.ba };
+  if (!has[opMkt]) opMkt = has.us ? 'us' : 'ba';
+  $('opSeg').innerHTML = [['us', `EE.UU. ${O.us ? '(' + O.us.sym + ', US$)' : ''}`], ['ba', `BYMA ${O.ba ? '(' + O.ba.sym + ', $)' : ''}`]].filter(([k]) => has[k]).map(([k, l]) => `<button data-m="${k}" aria-pressed="${k === opMkt}">${l}</button>`).join('');
+  const o = O[opMkt];
+  if (!o) { $('cOI').innerHTML = ''; $('opLeg').textContent = ''; $('pOpt').innerHTML = `<p class="note">Sin opciones con datos para ${a.sim}. Yahoo sólo tiene cadenas de acciones y ETFs de EE.UU.; las opciones de BYMA se toman en horario de mercado (11 a 17 h) y se guarda la última foto.</p>`; $('pOpt2').innerHTML = ''; return; }
+  const m = o.main, ba = opMkt === 'ba', pxf = v => (ba ? '$ ' : '') + px(v);
+  oiChart($('cOI'), m.oiByK, o.S, m.maxPain, ba || !(m.coi + m.poi));
+  $('opLeg').innerHTML = `Vencimiento ${m.e} (${nf(m.d, 0)} días). ${ba ? 'BYMA no publica el interés abierto: se grafica el volumen operado.' : ''}`;
+  $('pOpt').innerHTML = kv([
+    ['Volatilidad implícita ATM', m.atm ? pp(m.atm, 1) : '–', o.ivrv ? `${nf(o.ivrv, 2)} veces la realizada de 20 ruedas` : null],
+    ['Movimiento implícito al vencimiento', m.strad ? '±' + pp(m.strad, 1) : '–', 'precio del straddle en el dinero / precio'],
+    ['Rango 1σ al vencimiento', m.range ? `${pxf(m.range[0])} – ${pxf(m.range[1])}` : '–', '≈ 68% de probabilidad según las opciones'],
+    ['Sesgo (put 90% − call 110%)', m.skew != null ? (m.skew >= 0 ? '+' : '') + nf(m.skew * 100, 1) + ' pts' : '–', 'positivo: se paga más por protegerse de caídas'],
+    ['Put/call por volumen', o.pcrVol != null ? nf(o.pcrVol, 2) : '–', `${nf(o.pv, 0)} puts / ${nf(o.cv, 0)} calls operados`],
+    !ba ? ['Put/call por interés abierto', o.pcrOI != null ? nf(o.pcrOI, 2) : '–', `${nf(o.poi, 0)} / ${nf(o.coi, 0)} contratos abiertos`] : null,
+    !ba && m.maxPain ? ['Max pain', pxf(m.maxPain), `strike donde más opciones vencen sin valor · ${pc(m.maxPain / o.S - 1)} vs precio`] : null,
+    !ba && m.callWall ? ['Pared de calls (resistencia)', pxf(m.callWall.K), `${nf(m.callWall.oi, 0)} contratos abiertos`] : null,
+    !ba && m.putWall ? ['Pared de puts (soporte)', pxf(m.putWall.K), `${nf(m.putWall.oi, 0)} contratos abiertos`] : null,
+    ['Forward implícito', pxf(m.F), ba ? `${pc(m.F / o.S - 1)} vs contado: incluye la tasa en pesos` : `${pc(m.F / o.S - 1)} vs contado`],
+    ba ? ['Foto de BYMA', o.fecha, 'se actualiza cuando corrés la actualización en horario de mercado'] : null]);
+  const rd = OPQ.read(o);
+  $('pOpt2').innerHTML = (rd.length ? `<p class="note"><b>Lectura:</b> ${rd.join(' · ')}.</p>` : '') +
+    (m.unusual && m.unusual.length ? `<p class="note">Actividad inusual (volumen mayor al doble del interés abierto): ${m.unusual.map(u => `${u.t} ${pxf(u.K)} · vol. ${nf(u.vol, 0)} / abierto ${nf(u.oi, 0)}`).join(' · ')}</p>` : '') +
+    (ba && o.masOp && o.masOp.length ? `<p class="note">Series más operadas: ${o.masOp.map(x => `${x.s} (${x.t === 'C' ? 'call' : 'put'} ${pxf(x.K)}, ${x.e}) · vol. ${nf(x.vol, 0)}`).join(' · ')}</p>` : '') +
+    `<p class="note">${o.ex.length} vencimiento(s) analizados. Volatilidad implícita propia con Black-76 sobre el forward implícito por paridad put-call. Fuera de horario se usan los últimos precios operados, que pueden estar desactualizados.</p>`;
+}
+
+// ---- validación histórica de la señal Elliott (en segundo plano) ----
+{ const r = Q.ewBT; if (!r) $('ewBT').innerHTML = '<p class="note">No se pudo calcular la validación.</p>'; else {
+  const row = (name, g) => `<tr><td>${name}</td><td class="n">${g.n}</td><td class="n">${pp(g.hit20)}</td><td class="n ${cls(g.avg20 - r.all.avg20)}">${pc(g.avg20)}</td><td class="n">${g.hit60 != null ? pp(g.hit60) : '–'}</td><td class="n ${g.avg60 != null ? cls(g.avg60 - r.all.avg60) : ''}">${pc(g.avg60)}</td></tr>`;
+  $('ewBT').innerHTML = `<p class="note">Se recalculó la señal cada ${r.step} ruedas de los últimos 3 años en los ${A.length} activos, usando solo los datos disponibles hasta cada fecha (${r.n} casos, ${nf(r.ms / 1000, 1)} s). Luego se midió qué pasó con el precio 20 y 60 ruedas después. Se recalcula cada vez que se actualizan los datos.</p>
+    <div class="scroll"><table class="kv"><tr><th>Señal Elliott</th><th class="n">Casos</th><th class="n">% sube 20d</th><th class="n">Prom. 20d</th><th class="n">% sube 60d</th><th class="n">Prom. 60d</th></tr>${r.buckets.map(b => row(b.name, b)).join('')}${row('<span class="note">Todos los casos (referencia)</span>', r.all)}</table></div>
+    <p class="note" style="margin-top:6px"><b>Diferencia alcista − bajista a 60 ruedas: ${pc(r.spread60)}</b> · correlación de rango señal/retorno 60d: ${nf(r.ic, 3)}. ${r.edge ? '<b>La señal tuvo ventaja en este período, así que pesa 10 en el puntaje.</b> La ventaja es modesta: sirve como un factor más, no por sí sola.' : '<b>En este período la señal no mostró ventaja, así que hoy pesa 0 en el puntaje.</b> El conteo queda como contexto de la estructura del precio (objetivos e invalidación), no como predicción. Si en una actualización futura muestra ventaja, vuelve a pesar 10 automáticamente.'} Los activos y los períodos se solapan, así que los casos no son independientes.</p>`;
+  if (!r.edge) { const pr = document.querySelectorAll('.prof')[Q.PROFILES.findIndex(P => P.id === 'elliott')]; if (pr) pr.querySelector('.note').insertAdjacentHTML('beforeend', ' <b style="color:var(--warn)">Atención: la validación histórica no muestra ventaja para esta señal (ver abajo).</b>'); } } }
 document.body.addEventListener('click', e => { const tr = e.target.closest('tr[data-sim]'); if (tr) showDetail(tr.dataset.sim); });
 window.showDetail = showDetail;
+window.UI = { lineChart, bars, kv, nf, pc, pp, px, cls, svgEl, MES };
 })();

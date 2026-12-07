@@ -6,7 +6,7 @@ $cfgs=@{
 }
 $titles=@{GGAL='GGAL – Análisis Técnico (BYMA y NASDAQ)';YPF='YPF – Análisis Técnico (BYMA y NYSE)'}
 $enc=New-Object Text.UTF8Encoding $false
-$css=[IO.File]::ReadAllText("$f\estilo.css"); $js=[IO.File]::ReadAllText("$f\motor.js")
+$css=[IO.File]::ReadAllText("$f\estilo.css"); if(Test-Path "$root\terminal.css"){ $css+="`n"+[IO.File]::ReadAllText("$root\terminal.css") }; $js=[IO.File]::ReadAllText("$f\motor.js")
 foreach($tk in "GGAL","YPF"){
  $body=[IO.File]::ReadAllText("$f\cuerpo_$tk.html")
  $ewt="$f\elliott_$tk.html"; if(Test-Path $ewt){ $body=$body.Replace('<!--EWTEXT-->',[IO.File]::ReadAllText($ewt)) }

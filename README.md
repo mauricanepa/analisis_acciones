@@ -30,7 +30,13 @@ Analiza unos 127 activos en dólares, sobre el subyacente:
 - backtest de reglas técnicas y búsqueda de análogos históricos
 - Monte Carlo, perfil de volumen y fundamentales
 
-Con todo eso arma 5 filtros de oportunidades. Uso:
+- ondas de Elliott por activo (diario y semanal), con validación histórica walk-forward de la señal
+- opciones: calls y puts de EE.UU. (Yahoo) y de BYMA (volatilidad implícita, put/call, max pain, actividad inusual)
+- macro EE.UU.: estadísticas del BLS, camino de tasas de los futuros de Fed Funds, curva del Tesoro y DXY, y la sensibilidad de cada activo al dólar y a las tasas
+- candidatos a venta en corto, con un puntaje short propio
+- hipótesis verificables que se controlan rueda a rueda (quedan en `hipotesis.json`, no se versiona)
+
+Con todo eso arma 8 filtros de oportunidades: 6 para comprar y 2 para vender en corto. Uso:
 ```powershell
 cd screener
 powershell -ExecutionPolicy Bypass -File actualizar.ps1   # descarga los datos a screener/datos/ (no se versionan)

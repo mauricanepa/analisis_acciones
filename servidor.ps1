@@ -45,6 +45,17 @@ while ($l.IsListening) {
     $path = [Uri]::UnescapeDataString($req.Url.AbsolutePath)
     if ($path -eq '/api/estado') { $body = Get-Estado; $res.ContentType = 'application/json; charset=utf-8' }
     elseif ($path -eq '/api/actualizar' -and $req.HttpMethod -eq 'POST') { Start-Actualizacion; $body = Get-Estado; $res.ContentType = 'application/json; charset=utf-8' }
+    elseif ($path -eq '/api/hipotesis') {
+      # registro de hipótesis del screener: GET lo devuelve, POST lo reemplaza (con copia de respaldo)
+      $hf = Join-Path $root 'hipotesis.json'; $res.ContentType = 'application/json; charset=utf-8'
+      if ($req.HttpMethod -eq 'POST') {
+        $sr = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8); $txt = $sr.ReadToEnd(); $sr.Close()
+        if ($txt.TrimStart().StartsWith('[') -and $txt.Length -lt 20MB) {
+          if (Test-Path $hf) { Copy-Item $hf (Join-Path $root 'hipotesis.bak.json') -Force }
+          [IO.File]::WriteAllText($hf, $txt, (New-Object Text.UTF8Encoding $false)); $body = '{"ok":true}'
+        } else { $res.StatusCode = 400; $body = '{"ok":false}' }
+      } else { $body = if (Test-Path $hf) { [IO.File]::ReadAllText($hf) } else { '[]' } }
+    }
     else {
       if ($path -eq '/' -or $path -eq '') { $path = '/index.html' }
       $file = [IO.Path]::GetFullPath((Join-Path $rootFull $path.TrimStart('/')))

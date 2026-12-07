@@ -1,0 +1,72 @@
+/* Tema "terminal financiera": fondo negro, ámbar, monoespaciada, verde/rojo para variaciones.
+   Se carga después del estilo propio de cada página y sólo redefine variables y algunos elementos.
+   Lo usan index.html, screener/screener.html y los reportes (build.ps1 lo incrusta). */
+:root, :root:not(#x){
+  color-scheme: dark;
+  --page:#000000; --surface:#0b0b0b; --ink:#ffb340; --ink2:#a8a8a8; --val:#f4f4f4;
+  --grid:#242424; --axis:#4d4d4d; --border:#333333;
+  --s1:#ffd21f; --s2:#38c8ff; --s7:#d18cff;
+  --up:#00d26a; --down:#ff3b3b; --upText:#2ee66b; --downText:#ff5252;
+  --wash:rgba(255,179,64,.10); --warn:#ffd400; --amber:#ff9f1c;
+}
+@media (prefers-color-scheme: dark){ :root, :root:not(#x){ --page:#000000; --surface:#0b0b0b; --ink:#ffb340; --ink2:#a8a8a8; --grid:#242424; --axis:#4d4d4d; --border:#333333;
+  --s1:#ffd21f; --s2:#38c8ff; --s7:#d18cff; --up:#00d26a; --down:#ff3b3b; --upText:#2ee66b; --downText:#ff5252; --wash:rgba(255,179,64,.10); --warn:#ffd400 } }
+
+html{background:#000}
+body{background:var(--page);color:var(--ink);font-family:Consolas,"Cascadia Mono","Lucida Console","Courier New",monospace;font-size:13.5px;border-top:3px solid var(--amber)}
+.wrap{max-width:1400px}
+
+/* títulos: barra ámbar con texto negro, en mayúsculas */
+h1{color:var(--amber);text-transform:uppercase;letter-spacing:.06em;font-weight:700;font-size:22px}
+h1::before{content:"▌";color:var(--amber);margin-right:6px}
+h2{background:var(--amber);color:#000;text-transform:uppercase;letter-spacing:.06em;font-size:14px;font-weight:700;padding:3px 10px;margin-top:30px}
+h3{color:var(--amber);text-transform:uppercase;letter-spacing:.04em;font-size:13px;font-weight:700}
+.sub,.note,.legend{color:var(--ink2)}
+a{color:var(--s2)}
+
+/* paneles cuadrados y densos */
+.card,a.card,.tile{background:var(--surface);border:1px solid var(--border);border-radius:0}
+.card{padding:12px 14px}
+a.card:hover{background:#151004;border-color:var(--amber)}
+a.card b{color:var(--amber);text-transform:uppercase;letter-spacing:.04em}
+
+/* tablas: encabezado ámbar tenue, valores claros, filas alternadas */
+table{font-size:12.5px}
+th{color:var(--amber);text-transform:uppercase;font-size:11px;letter-spacing:.04em;font-weight:700;border-bottom:1px solid var(--amber)}
+td{color:var(--val);border-bottom:1px solid var(--grid)}
+tbody tr:nth-child(even) td{background:#070707}
+tr[data-sim]:hover td{background:#1a1405}
+.kv td:first-child,.ewc td:first-child{color:var(--ink2)}
+td.note,.kv td.note{color:var(--ink2)}
+.pos,.bull{color:var(--upText)!important} .neg,.bear{color:var(--downText)!important}
+#rank th{background:var(--surface)} #rank th.sorted{color:#fff}
+
+/* controles */
+input,select,.seg,#ewSeg button,#opSeg button,.btn{border-radius:0!important;background:#000!important;color:var(--ink)!important;border:1px solid var(--border)!important;font-family:inherit}
+.seg button{color:var(--ink2)}
+.seg button[aria-pressed="true"],#ewSeg button[aria-pressed=true],#opSeg button[aria-pressed=true]{background:var(--amber)!important;color:#000!important;font-weight:700}
+input:focus,select:focus{outline:1px solid var(--amber)}
+
+/* etiquetas y chips */
+.tag,.badge{border-radius:0;border-color:var(--border);color:var(--ink2);background:#000}
+.t-ARG{color:var(--s2)} .t-ETF{color:var(--s7)} .t-CEDEAR{color:var(--amber)}
+.chip{background:#1a1405;color:var(--ink);border-radius:0}
+.prof .cnt{border-radius:0;color:#000;background:var(--amber);border:0}
+.prof.short{border-color:#5a1a1a} .prof.short h3{color:var(--downText)} .prof.short .cnt{background:var(--downText)}
+.disc{background:#120c00;border:1px solid #4a3200;border-radius:0;color:var(--ink2)}
+.flag{color:var(--warn)}
+.big{color:var(--val)} .score{color:var(--amber)}
+.bar{border-radius:0;background:#1d1d1d} .bar i{border-radius:0;background:var(--amber)}
+.tile .v{color:var(--val)}
+
+/* gráficos */
+svg text{fill:var(--ink2);font-family:inherit}
+#tip{background:#000;border:1px solid var(--amber);border-radius:0;color:var(--val)}
+#tip .d{color:var(--amber)}
+
+/* botón de actualización */
+#upd{background:#000!important;border:1px solid var(--amber)!important;border-radius:0!important;font-family:Consolas,monospace}
+#upd button{background:var(--amber)!important;color:#000!important;border-radius:0!important}
+
+::selection{background:var(--amber);color:#000}
+::-webkit-scrollbar{width:10px;height:10px} ::-webkit-scrollbar-track{background:#000} ::-webkit-scrollbar-thumb{background:#3a2a08;border:1px solid #000}

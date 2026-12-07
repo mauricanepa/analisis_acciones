@@ -24,9 +24,11 @@ tr[data-sim]{cursor:pointer} tr[data-sim]:hover td{background:var(--wash)}
 .t-ARG{color:var(--s1)} .t-ETF{color:var(--s7)}
 .chip{display:inline-block;font-size:11.5px;background:var(--wash);border-radius:6px;padding:0 6px;margin:2px 4px 0 0}
 .flag{color:var(--warn);font-size:11.5px;margin-top:2px} .why{margin-top:1px}
+.prof.short{border-color:var(--downText)} .prof.short h3{color:var(--downText)}
 .prof .cnt{font-size:12px;color:var(--ink2);font-weight:500;border:1px solid var(--border);border-radius:99px;padding:0 7px;margin-left:4px}
 .mini td{border-bottom:1px solid var(--grid)} .rk{color:var(--ink2);width:20px}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+#opSeg button,#ewSeg button{font:inherit;padding:5px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink2);cursor:pointer} #ewSeg button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 input,select{font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
 .scroll{max-height:620px;overflow:auto} #rank th{position:sticky;top:0;background:var(--surface);cursor:pointer} #rank th.sorted{color:var(--ink)}
 .big{font-size:28px;font-weight:650} .score{font-weight:650;margin-top:4px}
@@ -40,6 +42,7 @@ svg{width:100%;height:auto;display:block} svg text{font-size:10.5px;fill:var(--i
 .legend{font-size:12px;color:var(--ink2)} .legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin:0 4px 0 10px}
 ol li,ul li{margin:3px 0}
 </style>
+<link rel="stylesheet" href="../terminal.css">
 </head>
 <body>
 <div class="wrap">
@@ -48,8 +51,9 @@ ol li,ul li{margin:3px 0}
   <p class="disc">Este reporte es un <b>filtro cuantitativo</b>: ordena activos según reglas estadísticas sobre datos públicos de Yahoo Finance. Las listas de abajo son candidatos para analizar en detalle, <b>no recomendaciones de compra</b> ni asesoramiento personalizado. Los resultados pasados y las simulaciones no garantizan resultados futuros.</p>
 
   <h2>Oportunidades detectadas</h2>
-  <p class="note">Cinco filtros con lógicas distintas. Tocá un activo para ver su análisis completo. El puntaje (0–100) combina 8 factores: momentum 20%, tendencia 15%, valor 15%, calidad 15%, crecimiento 10%, análogos históricos 10%, retorno/riesgo 10% y Monte Carlo 5%.</p>
+  <p class="note">Ocho filtros con lógicas distintas: seis para comprar y dos (en rojo) para vender en corto. Tocá un activo para ver su análisis completo. El puntaje (0–100) combina 9 factores con estos pesos relativos: momentum 20, tendencia 15, valor 15, calidad 15, crecimiento 10, análogos históricos 10, retorno/riesgo 10, Monte Carlo 5 y ondas de Elliott 10, solo si su validación histórica muestra ventaja (si no, 0).</p>
   <div class="grid3" id="profiles"></div>
+  <div class="card" style="margin-top:14px"><h3>¿Sirve la señal de Elliott? Validación histórica</h3><div id="ewBT"><p class="note">Calculando…</p></div></div>
 
   <section id="detail" style="display:none">
     <h2 id="dTitle"></h2>
@@ -70,7 +74,26 @@ ol li,ul li{margin:3px 0}
       <div class="card"><h3>6 · Volumen y flujo</h3><div id="pVol"></div></div>
       <div class="card"><h3>7 · Fundamentales del subyacente</h3><div id="pFund"></div></div>
     </div>
+    <div class="card" style="margin-top:14px"><h3>8 · Ondas de Elliott</h3>
+      <div class="filters" id="ewSeg"><button data-tf="D" aria-pressed="true">Diario</button><button data-tf="W" aria-pressed="false">Semanal (escala log.)</button><span class="note" id="ewSel"></span></div>
+      <svg id="cEW"></svg><div class="legend"><i style="background:var(--s1)"></i>Conteo con mejor ajuste<i style="border-top:2px dashed var(--upText);height:0"></i>Objetivos<i style="border-top:2px dashed var(--downText);height:0"></i>Invalidación</div>
+      <div class="grid2" style="margin-top:8px"><div id="pEW"></div><div id="pEWalt"></div></div></div>
+    <div class="card" style="margin-top:14px"><h3>9 · Opciones: calls y puts</h3>
+      <div class="filters" id="opSeg"></div>
+      <div class="grid2"><div><svg id="cOI"></svg><div class="legend" id="opLeg"></div></div><div id="pOpt"></div></div>
+      <div id="pOpt2" style="margin-top:8px"></div></div>
   </section>
+
+  <h2>Macro EE.UU.: estadísticas, tasas y dólar</h2>
+  <div class="grid2">
+    <div class="card"><h3>Reportes de estadísticas (BLS)</h3><div id="mRep"></div></div>
+    <div class="card"><h3>Proyección de tasas (futuros de Fed Funds)</h3><svg id="cTasas"></svg><div id="mTasas"></div></div>
+    <div class="card"><h3>Índice dólar (DXY) · 2 años</h3><svg id="cDXY"></svg><div id="mDXY"></div></div>
+    <div class="card"><h3>Qué activos pega el contexto macro</h3><div id="mExp"></div></div>
+  </div>
+
+  <h2>Hipótesis en seguimiento</h2>
+  <div class="card"><p class="note">Cada vez que llegan datos nuevos el screener formula hipótesis concretas y verificables a partir de sus señales: qué debería pasar, con qué objetivo, dónde queda invalidada y en qué plazo. Después las controla rueda a rueda contra los precios reales. Así se ve qué métodos aciertan de verdad, sin mirar el pasado.</p><div id="hipo"><p class="note">Cargando…</p></div></div>
 
   <h2>Ranking completo</h2>
   <div class="card">
@@ -97,13 +120,23 @@ ol li,ul li{margin:3px 0}
       <li><b>Monte Carlo:</b> bootstrap por bloques de 5 días sobre los retornos de 2 años, 2.000 escenarios a 60 ruedas, con probabilidad de tocar niveles clave.</li>
       <li><b>Volumen:</b> perfil de volumen de 1 año (POC y área de valor), VWAP anclado desde el máximo y desde el mínimo de 52 semanas, Chaikin Money Flow y divergencias del OBV.</li>
       <li><b>Fundamentales</b> (Yahoo Finance, subyacente en EE.UU.): P/E, EV/EBITDA, P/VL, rendimiento del flujo libre, ROE, márgenes, deuda, crecimiento y precio objetivo de analistas. Cada uno se convierte en percentil dentro del universo.</li>
+      <li><b>Ondas de Elliott:</b> el mismo motor que los reportes de GGAL e YPF, aplicado a cada activo en diario (aritmético, umbrales de zigzag de 10 a 45%) y en semanal (logarítmico, 15 a 100%). Prueba impulsos, correcciones A-B-C y sus combinaciones, descarta los conteos que rompen una regla y puntúa los válidos según Fibonacci. Cada conteo da un sesgo según la onda en curso y su avance: onda 3 con recorrido es muy alcista, una corrección 2 o 4 en zona de compra es alcista, una A-B-C en curso es bajista. La señal combina los 6 mejores conteos de cada marco ponderados por puntaje (diario 60%, semanal 40%) y se multiplica por la confianza, que mide la calidad del mejor conteo y el acuerdo entre conteos. Va de −1 a +1. La validación histórica recalcula la señal en fechas pasadas usando solo los datos disponibles hasta cada fecha.</li>
+      <li><b>Short (venta en corto):</b> puntaje short de 0 a 100 que suma momentum débil, tendencia bajista, análogos históricos negativos, régimen de Markov bajista, Monte Carlo, valuación cara, baja calidad y viento macro en contra. Dos filtros: tendencia bajista que sigue (sin vender en sobreventa) y agotamiento en techo. En BYMA el short se hace con caución tomadora de títulos (préstamo de acciones o CEDEARs), con su costo y disponibilidad.</li>
+      <li><b>Opciones:</b> cadenas de Yahoo (EE.UU.) y de BYMA. Volatilidad implícita propia (Black-76 sobre el forward por paridad put-call), movimiento implícito, rango 1σ, sesgo, put/call por volumen e interés abierto, max pain, paredes de calls y puts y actividad inusual.</li>
+      <li><b>Macro EE.UU.:</b> estadísticas del BLS (IPC, IPC núcleo, desempleo y regla de Sahm, nóminas, salarios, PPI, JOLTS), camino de tasas implícito en los futuros de Fed Funds, curva del Tesoro y DXY. La sensibilidad de cada activo al dólar y a la tasa a 10 años sale de una regresión semanal de 3 años que controla por el S&amp;P 500.</li>
+      <li><b>Hipótesis:</b> cada actualización formula hipótesis verificables (objetivo, invalidación y plazo) a partir de las señales, y las controla rueda a rueda. El tablero por método mide el acierto real, fuera de muestra.</li>
     </ol>
-    <p class="note"><b>No incluido por falta de datos gratuitos:</b> volatilidad implícita de opciones y serie del riesgo país (EMBI); ARGT se usa como proxy del riesgo argentino. Los precios están ajustados por dividendos y splits. Para actualizar, corré <code>actualizar.ps1</code> y volvé a abrir esta página.</p>
+    <p class="note"><b>No incluido por falta de datos gratuitos:</b> serie del riesgo país (EMBI), interés abierto de opciones en BYMA, y PIB, PCE y ventas minoristas de EE.UU. (FRED no respondió desde esta PC); ARGT se usa como proxy del riesgo argentino. Los precios están ajustados por dividendos y splits. Para actualizar, corré <code>actualizar.ps1</code> y volvé a abrir esta página.</p>
   </div>
 </div>
 <script src="datos/datos.js"></script>
+<script src="elliott.js"></script>
+<script src="opciones.js"></script>
+<script src="macro.js"></script>
 <script src="motor_quant.js"></script>
 <script src="ui.js"></script>
+<script src="macro_ui.js"></script>
+<script src="hipotesis.js"></script>
 <script src="../actualizar.js"></script>
 </body>
 </html>

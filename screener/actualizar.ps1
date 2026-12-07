@@ -6,7 +6,7 @@ $root = $PSScriptRoot
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $ua = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" }
 $uni = Import-Csv -Path (Join-Path $root 'universo.csv') -Encoding UTF8
-$BENCH = @('SPY','EEM','ARGT','CL=F','GC=F')
+$BENCH = @('SPY','EEM','ARGT','CL=F','GC=F','DX-Y.NYB','^IRX','^FVX','^TNX','^TYX')   # + índice dólar (DXY) y tasas del Tesoro
 
 function Get-Json([string]$url, $session) {
   for ($k = 0; $k -lt 3; $k++) {
@@ -162,11 +162,91 @@ if ($crumb) {
   }
 } else { Write-Host "No se pudo obtener el crumb de Yahoo: sin fundamentales." }
 
+# Opciones (calls y puts)
+# 1) Yahoo: cadenas de los subyacentes en EE.UU. Vencimiento más cercano (>= 5 días) y el más cercano a 30 días.
+#    Se guardan bid/ask/último/volumen/interés abierto; la volatilidad implícita se calcula en el navegador (la de Yahoo
+#    viene en 0 fuera de horario).
+function OptRows($arr, [double]$spot) {
+  $o = foreach ($x in $arr) { $k = [double]$x.strike; if ($k -lt 0.5 * $spot -or $k -gt 1.7 * $spot) { continue }
+    "[$(N $k),$(N $x.bid),$(N $x.ask),$(N $x.lastPrice),$(if($x.volume){[int64]$x.volume}else{0}),$(if($x.openInterest){[int64]$x.openInterest}else{0})]" }
+  return ($o -join ',') }
+$opc = New-Object System.Collections.ArrayList
+if ($crumb) {
+  $done = @{}
+  foreach ($u in $uni) {
+    $sym = $u.yahoo_usd; if (-not $sym -or $done.ContainsKey($sym)) { continue }; $done[$sym] = 1
+    $sy = [uri]::EscapeDataString($sym)
+    $j = Get-Json "https://query2.finance.yahoo.com/v7/finance/options/$sy`?crumb=$crumb" $sess
+    if ($null -eq $j -or -not $j.optionChain.result -or -not $j.optionChain.result[0].expirationDates) { continue }
+    $r = $j.optionChain.result[0]; $spot = [double]$r.quote.regularMarketPrice; if (-not $spot) { continue }
+    $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $exps = @($r.expirationDates | Where-Object { ($_ - $now) / 86400 -ge 5 })
+    if (-not $exps.Count) { continue }
+    $e1 = $exps[0]; $e2 = ($exps | Sort-Object { [math]::Abs(($_ - $now) / 86400 - 30) } | Select-Object -First 1)
+    $parts = @()
+    foreach ($e in (@($e1, $e2) | Select-Object -Unique)) {
+      $jj = Get-Json "https://query2.finance.yahoo.com/v7/finance/options/$sy`?date=$e&crumb=$crumb" $sess
+      if ($null -eq $jj -or -not $jj.optionChain.result -or -not $jj.optionChain.result[0].options) { continue }
+      $op = $jj.optionChain.result[0].options[0]
+      $parts += "{`"e`":$(JStr ([DateTimeOffset]::FromUnixTimeSeconds($e).ToString('yyyy-MM-dd'))),`"d`":$(N (($e - $now) / 86400)),`"c`":[$(OptRows $op.calls $spot)],`"p`":[$(OptRows $op.puts $spot)]}"
+    }
+    if ($parts.Count) { [void]$opc.Add("$(JStr $sym):{`"s`":$(N $spot),`"x`":[$($parts -join ',')]}"); Write-Host "opciones $sym ok ($($parts.Count) venc.)" }
+  }
+}
+# 2) BYMA (datos abiertos, gratis): opciones locales (GGAL, YPFD, PAMP, ... y algunos CEDEARs). Sólo trae precios
+#    en horario de mercado (11 a 17 h); fuera de horario se usa la última foto guardada en datos\opciones_byma.json.
+$bymaFile = Join-Path $root 'datos\opciones_byma.json'; $opb = $null
+try {
+  [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+  $resp = Invoke-WebRequest -UseBasicParsing -Method Post -Headers @{ 'User-Agent' = $ua['User-Agent']; 'Content-Type' = 'application/json' } -Body '{"excludeZeroPxAndQty":false,"T2":false,"T1":false,"T0":true}' 'https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free/options' -TimeoutSec 40
+  $rows = $resp.Content | ConvertFrom-Json
+  $con = @($rows | Where-Object { $_.trade -gt 0 -or $_.closingPrice -gt 0 -or $_.bidPrice -gt 0 -or $_.offerPrice -gt 0 -or $_.previousClosingPrice -gt 0 })
+  if ($con.Count -gt 20) {
+    $items = foreach ($x in $con) { $m = [regex]::Match($x.symbol, '^[A-Z]{3}[CV](\d+(?:\.\d+)?)'); if (-not $m.Success) { continue }
+      $px = if ($x.trade -gt 0) { $x.trade } elseif ($x.closingPrice -gt 0) { $x.closingPrice } else { $x.previousClosingPrice }
+      "[$(JStr $x.underlyingSymbol),$(JStr $x.symbol),$(JStr $(if($x.optionType -eq 'PUT'){'P'}else{'C'})),$(N $m.Groups[1].Value),$(JStr $x.maturityDate),$(N $x.bidPrice),$(N $x.offerPrice),$(N $px),$(N $x.volume)]" }
+    $opb = "{`"fecha`":$(JStr (Get-Date).ToString('yyyy-MM-dd HH:mm')),`"filas`":[$($items -join ',')]}"
+    New-Item -ItemType Directory -Force (Split-Path $bymaFile) | Out-Null
+    [IO.File]::WriteAllText($bymaFile, $opb, (New-Object Text.UTF8Encoding $false)); Write-Host "opciones BYMA: $($con.Count) series con precio (guardadas)"
+  } else { Write-Host "opciones BYMA: mercado cerrado, se usa la última foto guardada" }
+} catch { Write-Host "opciones BYMA: sin respuesta ($($_.Exception.Message))" }
+if (-not $opb -and (Test-Path $bymaFile)) { $opb = [IO.File]::ReadAllText($bymaFile) }
+if (-not $opb) { $opb = 'null' }
+
+# Macro EE.UU.
+# 1) Estadísticas oficiales del BLS (API pública sin clave, máx. 25 consultas por día: se guarda copia en datos\macro_bls.json)
+$BLS_SERIES = [ordered]@{ 'CUSR0000SA0' = 'IPC'; 'CUSR0000SA0L1E' = 'IPC núcleo'; 'LNS14000000' = 'Desempleo'; 'CES0000000001' = 'Nóminas no agrícolas';
+  'CES0500000003' = 'Salario por hora'; 'WPSFD4' = 'Precios mayoristas (PPI)'; 'JTS000000000000000JOL' = 'Vacantes (JOLTS)' }
+$blsFile = Join-Path $root 'datos\macro_bls.json'; $bls = $null
+$y = (Get-Date).Year; [string[]]$ids = $BLS_SERIES.Keys | ForEach-Object { "$_" }; $parts = @()
+# la API v1 rechaza (503) los pedidos con muchas series: se consulta de a 3 y con reintentos
+for ($g = 0; $g -lt $ids.Count; $g += 3) {
+  $grp = $ids[$g..([math]::Min($g + 2, $ids.Count - 1))]; $req = "{`"seriesid`":[$((($grp | ForEach-Object { JStr $_ }) -join ','))],`"startyear`":`"$($y-4)`",`"endyear`":`"$y`"}"; $jb = $null
+  for ($k = 0; $k -lt 3 -and -not $jb; $k++) {
+    try { $jb = (Invoke-WebRequest -UseBasicParsing -Method Post -Headers @{ 'User-Agent' = $ua['User-Agent']; 'Content-Type' = 'application/json' } -Body $req 'https://api.bls.gov/publicAPI/v1/timeseries/data/' -TimeoutSec 60).Content | ConvertFrom-Json }
+    catch { Start-Sleep -Seconds (3 * ($k + 1)) } }
+  if ($jb -and $jb.status -eq 'REQUEST_SUCCEEDED' -and $jb.Results.series) {
+    foreach ($s in $jb.Results.series) { $pts = @($s.data | Where-Object { $_.period -match '^M(0[1-9]|1[0-2])$' -and $_.value -ne '-' } | Sort-Object { "$($_.year)$($_.period)" } | ForEach-Object { "[$(JStr ("$($_.year)-$($_.period.Substring(1))")),$(N ([double]::Parse($_.value, $inv)))]" })
+      if ($pts.Count) { $parts += "$(JStr $s.seriesID):{`"nombre`":$(JStr $BLS_SERIES[$s.seriesID]),`"d`":[$($pts -join ',')]}" } }
+  } else { Write-Host "macro BLS: sin respuesta para $($grp -join ', ')" }
+}
+if ($parts.Count) { $bls = "{`"fecha`":$(JStr (Get-Date).ToString('yyyy-MM-dd HH:mm')),`"series`":{$($parts -join ',')}}"
+  New-Item -ItemType Directory -Force (Split-Path $blsFile) | Out-Null; [IO.File]::WriteAllText($blsFile, $bls, (New-Object Text.UTF8Encoding $false)); Write-Host "macro BLS: $($parts.Count) series" }
+if (-not $bls -and (Test-Path $blsFile)) { $bls = [IO.File]::ReadAllText($blsFile); Write-Host 'macro BLS: se usa la última copia guardada' }
+if (-not $bls) { $bls = 'null' }
+# 2) Futuros de Fed Funds (CBOT, vía Yahoo): tasa implícita = 100 − precio, para los próximos 13 meses
+$MC = 'F','G','H','J','K','M','N','Q','U','V','X','Z'; $zq = @()
+for ($k = 0; $k -le 12; $k++) { $d = (Get-Date -Day 1).AddMonths($k); $sym = "ZQ$($MC[$d.Month-1])$($d.ToString('yy')).CBT"
+  $j = Get-Json "https://query1.finance.yahoo.com/v8/finance/chart/$([uri]::EscapeDataString($sym))?range=5d&interval=1d"
+  if ($j -and $j.chart.result -and $j.chart.result[0].meta.regularMarketPrice) { $zq += "[$(JStr $d.ToString('yyyy-MM')),$(N $j.chart.result[0].meta.regularMarketPrice)]" } }
+Write-Host "futuros Fed Funds: $($zq.Count) meses"
+$macro = "{`"bls`":$bls,`"zq`":[$($zq -join ',')]}"
+
 # Universo y salida
 $uj = ($uni | ForEach-Object { "{`"sim`":$(JStr $_.simbolo),`"usd`":$(JStr $_.yahoo_usd),`"loc`":$(JStr $_.yahoo_local),`"tipo`":$(JStr $_.tipo),`"sector`":$(JStr $_.sector),`"ratio`":$(if($_.ratio){N $_.ratio}else{'null'})}" }) -join ','
 $sj = ($series.Keys | ForEach-Object { "$(JStr $_):$($series[$_])" }) -join ",`n"
 $gen = (Get-Date).ToString('yyyy-MM-dd HH:mm')
-$out = "window.QDATA={`"generado`":$(JStr $gen),`"bench`":[$((($BENCH|ForEach-Object{JStr $_}) -join ','))],`"universo`":[$uj],`"fund`":{$($fund -join ',')},`"series`":{`n$sj`n}};"
+$out = "window.QDATA={`"generado`":$(JStr $gen),`"bench`":[$((($BENCH|ForEach-Object{JStr $_}) -join ','))],`"universo`":[$uj],`"fund`":{$($fund -join ',')},`"opc`":{$($opc -join ',')},`"opb`":$opb,`"macro`":$macro,`"series`":{`n$sj`n}};"
 $dir = Join-Path $root 'datos'; New-Item -ItemType Directory -Force $dir | Out-Null
 [IO.File]::WriteAllText((Join-Path $dir 'datos.js'), $out, (New-Object Text.UTF8Encoding $false))
 Write-Host "Listo: $($series.Count) series, $($fund.Count) fundamentales. Fallaron: $($fail -join ', ')"

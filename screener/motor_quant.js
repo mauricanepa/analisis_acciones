@@ -199,6 +199,22 @@ for (const A of assets) {
 function snapRatio(x) { const C = [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14, 15, 16, 18, 20, 22, 24, 25, 26, 28, 30, 32, 35, 36, 40, 44, 45, 48, 50, 52, 54, 56, 60, 64, 65, 70, 72, 75, 80, 90, 100, 108, 110, 120, 125, 130, 144, 150, 160, 180, 200, 216, 240, 250, 300, 360, 400, 500, 600, 1000];
   let b = C[0]; for (const v of C) if (Math.abs(Math.log(v / x)) < Math.abs(Math.log(b / x))) b = v; return b; }
 
+// ondas de Elliott (elliott.js): conteos diario y semanal, sesgo combinado, objetivo e invalidación
+const tEW = performance.now();
+for (const A of assets) { try { A.ew = EWQ.analyze(A.s); } catch (e) { A.ew = null; } }
+const ewMs = performance.now() - tEW;
+// opciones (opciones.js): cadena de EE.UU. y cadena local de BYMA
+for (const A of assets) { try {
+  const u = D.universo.find(x => x.sim === A.sim) || {}, locSym = u.loc;
+  let rvLoc = null; if (A.loc && A.loc.c.length > 21) { const r = logret(A.loc.c.slice(-21)); rvLoc = std(r) * Math.sqrt(252); }
+  A.opt = { us: A.usd ? OPQ.us(A.usd, A.risk.vol20) : null, ba: A.loc && locSym ? OPQ.byma(locSym, A.loc.c.at(-1), rvLoc) : null };
+} catch (e) { A.opt = null; } }
+// macro (macro.js): sensibilidad al dólar (DXY) y a la tasa a 10 años, y viento macro esperado
+for (const A of assets) { try { const se = MQ.sens(A.s); A.macro = se ? { ...se, viento: MQ.viento(se) } : null; } catch (e) { A.macro = null; } }
+// validación walk-forward: la señal solo pesa en el puntaje si mostró ventaja histórica
+let ewBT = null; try { ewBT = EWQ.backtestSync(assets.map(A => A.s)); } catch (e) { ewBT = null; }
+const EW_W = ewBT && ewBT.edge ? 10 : 0;
+
 // análogos agrupados de todo el universo
 const base60all = mean(allF60);
 for (const A of assets) { const p = pooled.get(A.state); A.analog = p ? { n: p.f20.length, avg20: mean(p.f20), med20: quantile(p.f20, 0.5), hit20: p.f20.filter(x => x > 0).length / p.f20.length, avg60: p.f60.length ? mean(p.f60) : null, hit60: p.f60.length ? p.f60.filter(x => x > 0).length / p.f60.length : null, edge60: p.f60.length ? mean(p.f60) - base60all : null } : null; }
@@ -214,6 +230,7 @@ const vals = f => assets.map(f);
 const P = {
   mom: vals(A => A.ret.mom12_1), m6: vals(A => A.ret.m6), sharpe: vals(A => A.sharpe1y), edge: vals(A => A.analog ? A.analog.edge60 : null), mc: vals(A => A.mc.pUp),
   pe: vals(A => A.fund && A.fund.fpe > 0 ? -A.fund.fpe : null), ev: vals(A => A.fund && A.fund.evEbitda > 0 ? -A.fund.evEbitda : null), pb: vals(A => A.fund && A.fund.pb > 0 ? -A.fund.pb : null), fcfY: vals(A => A.fund ? A.fund.fcfY : null),
+  ew: vals(A => A.ew ? A.ew.signal : null), mac: vals(A => A.macro && A.macro.viento ? A.macro.viento.total : null), bear: vals(A => 1 - A.hmm.pBull),
   roe: vals(A => A.fund ? A.fund.roe : null), mg: vals(A => A.fund ? A.fund.margin : null), de: vals(A => A.fund && A.fund.de != null ? -A.fund.de : null), revG: vals(A => A.fund ? A.fund.revG : null), epsG: vals(A => A.fund ? A.fund.epsG : null), up: vals(A => A.fund ? A.fund.upside : null)
 };
 const avgNN = a => { const x = a.filter(v => v != null); return x.length ? mean(x) : null; };
@@ -221,10 +238,19 @@ for (const A of assets) { const f = A.fund;
   A.sc = { mom: avgNN([pctRank(P.mom, A.ret.mom12_1), pctRank(P.m6, A.ret.m6)]), trend: A.trendScore / 3 * 100, risk: pctRank(P.sharpe, A.sharpe1y), edge: A.analog ? pctRank(P.edge, A.analog.edge60) : null, mc: pctRank(P.mc, A.mc.pUp),
     value: f ? avgNN([pctRank(P.pe, f.fpe > 0 ? -f.fpe : null), pctRank(P.ev, f.evEbitda > 0 ? -f.evEbitda : null), pctRank(P.pb, f.pb > 0 ? -f.pb : null), pctRank(P.fcfY, f.fcfY)]) : null,
     quality: f ? avgNN([pctRank(P.roe, f.roe), pctRank(P.mg, f.margin), pctRank(P.de, f.de != null ? -f.de : null)]) : null,
-    growth: f ? avgNN([pctRank(P.revG, f.revG), pctRank(P.epsG, f.epsG)]) : null, analysts: f ? pctRank(P.up, f.upside) : null };
-  const W = { mom: 20, trend: 15, value: 15, quality: 15, growth: 10, edge: 10, risk: 10, mc: 5 }; let s = 0, w = 0; for (const k in W) if (A.sc[k] != null) { s += A.sc[k] * W[k]; w += W[k]; } A.score = s / w;
+    growth: f ? avgNN([pctRank(P.revG, f.revG), pctRank(P.epsG, f.epsG)]) : null, analysts: f ? pctRank(P.up, f.upside) : null,
+    elliott: A.ew ? pctRank(P.ew, A.ew.signal) : null };
+  const W = { mom: 20, trend: 15, value: 15, quality: 15, growth: 10, edge: 10, risk: 10, mc: 5, elliott: EW_W }; let s = 0, w = 0; for (const k in W) if (A.sc[k] != null) { s += A.sc[k] * W[k]; w += W[k]; } A.score = s / w;
+  // puntaje short (0–100): cuanto más alto, más argumentos para que siga bajando
+  A.sc.macro = A.macro && A.macro.viento ? pctRank(P.mac, A.macro.viento.total) : null;
+  { const inv = v => v == null ? null : 100 - v, SW = { mom: 25, trend: 20, edge: 15, bear: 10, mc: 10, value: 10, macro: 5, quality: 5, elliott: EW_W };
+    const SV = { mom: inv(A.sc.mom), trend: inv(A.sc.trend), edge: inv(A.sc.edge), bear: pctRank(P.bear, 1 - A.hmm.pBull), mc: inv(A.sc.mc), value: inv(A.sc.value), macro: inv(A.sc.macro), quality: inv(A.sc.quality), elliott: inv(A.sc.elliott) };
+    let s2 = 0, w2 = 0; for (const k in SW) if (SV[k] != null && SW[k]) { s2 += SV[k] * SW[k]; w2 += SW[k]; } A.shortScore = s2 / w2; }
   // banderas de riesgo
   A.flags = []; { const r = logret(A.s.c); if (r.some(x => Math.abs(x) > Math.log(1.6))) A.flags.push('revisar datos: salto de más de 60% en un día'); } if (A.risk.vol20 > 0.6) A.flags.push('volatilidad muy alta'); if (A.risk.dd.cur < -0.4) A.flags.push(`${Math.round(A.risk.dd.cur * 100)}% desde el máximo`); if (A.hmm.pBull < 0.3) A.flags.push('régimen bajista'); if (A.tech.rsi > 75) A.flags.push('sobrecompra'); if (A.flow.div === 'bajista') A.flags.push('OBV diverge a la baja');
+  if (A.ew && A.ew.signal <= -0.3 && A.ew.ref) A.flags.push(`Elliott bajista: ${A.ew.ref.why}`);
+  { const o = A.opt && (A.opt.us || A.opt.ba); if (o) { if (o.ivrv > 1.6) A.flags.push('opciones esperan un movimiento grande (volatilidad implícita alta)'); if (o.pcrVol > 1.5 && (o.cv + o.pv) > 200) A.flags.push('fuerte demanda de puts');
+    if (o.main && o.main.unusual && o.main.unusual.length) A.flags.push(`actividad inusual en ${o.main.unusual[0].t}s`); } }
 }
 
 // ---------- perfiles de oportunidad ----------
@@ -242,6 +268,15 @@ const PROFILES = [
   { id: 'contrarian', name: 'Contrarian: sobreventa extrema', desc: 'Caídas fuertes (más de 30% desde el máximo, RSI bajo 40) donde los análogos históricos del universo muestran retornos posteriores mejores que el promedio. Alto riesgo: son cuchillos que caen hasta que dejan de caer.',
     pick: A => A.risk.dd.cur < -0.30 && A.tech.rsi < 40 && A.analog && A.analog.edge60 > 0, rank: A => (A.sc.edge || 0) * 0.5 + (A.sc.value || 50) * 0.3 + (A.flow.div === 'alcista' ? 20 : 0),
     why: A => [`${fmtP(A.risk.dd.cur)} desde máx.`, `RSI ${A.tech.rsi.toFixed(0)}`, `análogos 60d ${fmtP(A.analog.avg60)} (${A.analog.n} casos)`] },
+  { id: 'elliott', name: 'Ondas de Elliott: setup alcista', desc: 'Los conteos de Elliott válidos (diario y semanal, ponderados por su ajuste a Fibonacci) coinciden en que viene una suba: onda 3 con recorrido, fin de una corrección 2 o 4, o fin de una A-B-C. Ordenado por señal y relación objetivo / invalidación. La invalidación es el nivel donde el conteo deja de valer.',
+    pick: A => A.ew && A.ew.signal >= 0.25 && A.ew.ref && A.ew.ref.bias > 0, rank: A => A.ew.signal * 100 + (A.ew.rr ? Math.min(A.ew.rr, 4) * 5 : 0),
+    why: A => [`${A.ew.ref === A.ew.D.best ? 'diario' : 'semanal'}: ${A.ew.ref.why}`, A.ew.toTarget != null ? `objetivo ${fmtP(A.ew.toTarget)}` : '', A.ew.toInval != null ? `invalida ${fmtP(A.ew.toInval)}` : ''] },
+  { id: 'short_trend', short: true, name: 'Short: tendencia bajista que sigue', desc: 'Para vender en corto: tendencia bajista completa (precio bajo una SMA 200 que baja y SMA 50 bajo la SMA 200), momentum entre los más débiles del universo y régimen de Markov bajista, sin sobreventa extrema (RSI 35–65, así no se vende en el piso). Ordenado por puntaje short.',
+    pick: A => A.trendScore === 0 && A.sc.mom != null && A.sc.mom <= 35 && A.tech.rsi >= 35 && A.tech.rsi <= 65 && A.hmm.pBull < 0.5, rank: A => A.shortScore,
+    why: A => [`12–1m ${fmtP(A.ret.mom12_1)}`, `${fmtP(A.tech.vsSma200)} vs SMA 200`, `régimen bajista ${Math.round((1 - A.hmm.pBull) * 100)}%`, A.macro && A.macro.viento && A.macro.viento.total < -0.01 ? `viento macro ${fmtP(A.macro.viento.total)}` : ''] },
+  { id: 'short_top', short: true, name: 'Short: agotamiento en techo', desc: 'Para vender en corto: activos estirados (RSI sobre 68 o a menos de 4% del máximo de 52 semanas) con señales de que la suba pierde fuerza: OBV que diverge a la baja, Elliott bajista o análogos históricos que rinden menos que el promedio. Mayor riesgo: los techos se confirman tarde.',
+    pick: A => (A.tech.rsi > 68 || A.tech.offHi > -0.04) && ((A.flow.div === 'bajista') + (A.ew && A.ew.signal <= -0.15 ? 1 : 0) + (A.analog && A.analog.edge60 < 0 ? 1 : 0)) >= 2, rank: A => A.shortScore * 0.5 + A.tech.rsi * 0.5,
+    why: A => [`RSI ${A.tech.rsi.toFixed(0)}`, A.flow.div === 'bajista' ? 'OBV diverge a la baja' : '', A.ew && A.ew.signal <= -0.15 ? `Elliott ${A.ew.ref ? A.ew.ref.why : 'bajista'}` : '', A.analog ? `análogos 60d ${fmtP(A.analog.avg60)}` : ''] },
   { id: 'season', name: 'Estacionalidad favorable', desc: 'Activos cuyo mes calendario actual fue positivo en al menos 4 de los últimos 5 años, con retorno promedio del mes mayor a 2%.',
     pick: A => { const m = new Date(A.s.t.at(-1) * 86400000).getUTCMonth(), x = A.season[m]; return x.n >= 4 && x.hit >= 0.8 && x.avg > 0.02; }, rank: A => { const m = new Date(A.s.t.at(-1) * 86400000).getUTCMonth(); return A.season[m].avg * 100 + A.season[m].hit * 10; },
     why: A => { const m = new Date(A.s.t.at(-1) * 86400000).getUTCMonth(), x = A.season[m]; return [`mes actual: prom. ${fmtP(x.avg)}`, `positivo ${Math.round(x.hit * x.n)}/${x.n} años`]; } }
@@ -250,5 +285,5 @@ for (const Pf of PROFILES) Pf.list = assets.filter(A => { try { return Pf.pick(A
 const cedears = assets.filter(A => A.cedear && A.tipo !== 'ARG').sort((a, b) => a.cedear.dev - b.cedear.dev);
 for (const A of assets) A.partial = A.sc.value == null;
 
-return { D, assets, pairs, PROFILES, cedears, RULES, cclLast, cclDate: dayStr(cclDays.at(-1)), STATE_TXT, dayStr, smaArr, base60all, pooledN: [...pooled.values()].reduce((s, p) => s + p.f20.length, 0) };
+return { D, assets, pairs, PROFILES, cedears, RULES, ewMs, ewBT, EW_W, cclLast, cclDate: dayStr(cclDays.at(-1)), STATE_TXT, dayStr, smaArr, base60all, pooledN: [...pooled.values()].reduce((s, p) => s + p.f20.length, 0) };
 })();

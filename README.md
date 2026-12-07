@@ -38,5 +38,13 @@ start screener.html
 ```
 Más detalles en `screener/LEEME.md`.
 
+### Videos explicativos (`videos/`)
+`videos/index.html` tiene cuatro videos cortos con voz en español y subtítulos: cómo arrancar y actualizar, cómo leer el reporte técnico, el explorador de Elliott y el screener. Se abren desde la página de inicio. Son diapositivas animadas sobre capturas reales, y la voz la pone el navegador (Edge o Chrome); si no hay voz en español, avanzan solo con subtítulos.
+- Los guiones están en `videos/guiones.js`.
+- Para rehacer las capturas con datos nuevos, con el servidor abierto:
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File videos\capturar.ps1
+  ```
+
 ## Aviso
 Herramienta de análisis con fines informativos y educativos. No constituye recomendación de inversión ni asesoramiento financiero. Los datos provienen de Yahoo Finance y Banco Comafi. Sus términos de uso no permiten redistribuirlos, por eso los datos del screener no se incluyen en este repositorio.

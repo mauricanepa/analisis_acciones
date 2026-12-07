@@ -69,15 +69,96 @@ $FIELDS = @(
   @('summaryDetail','dividendYield','dy'), @('financialData','freeCashflow','fcf'), @('summaryDetail','marketCap','mcap'),
   @('financialData','targetMeanPrice','target'), @('financialData','recommendationMean','rec'), @('financialData','numberOfAnalystOpinions','nAn'),
   @('summaryDetail','beta','beta'), @('defaultKeyStatistics','pegRatio','peg'))
+# Los ratios que mezclan precio con balance (P/B, P/E, EV/EBITDA, FCF yield) se calculan acá y no se toman de Yahoo:
+# para ADRs Yahoo mezcla monedas (balance en ARS/TWD/... contra precio en USD) y ratios de ADR (ej. GGAL P/B 6,8 en vez de ~0,8).
+# Se usa la capitalización en USD de Yahoo y el balance de fundamentals-timeseries, que trae la moneda de cada dato;
+# ARS se convierte al CCL (GGAL.BA*10/GGAL), que es el tipo de cambio con que se valúa el ADR; el resto al tipo de cambio de Yahoo.
+$SIN_EBITDA = @('GS','MS','AXP','NU','BYMA')   # financieras: EV/EBITDA y flujo libre no aplican (igual que bancos)
+$TS_TYPES = 'trailingNetIncome,trailingEBITDA,trailingFreeCashFlow,trailingTotalRevenue,quarterlyNetIncome,quarterlyEBITDA,quarterlyFreeCashFlow,quarterlyTotalRevenue,quarterlyStockholdersEquity,quarterlyTotalDebt,quarterlyCashAndCashEquivalents,annualNetIncome,annualEBITDA,annualFreeCashFlow,annualTotalRevenue,annualStockholdersEquity,annualTotalDebt,annualCashAndCashEquivalents'
+$FX = @{ 'USD' = 1.0 }
+function Get-Last($res, [string]$type) {
+  $x = $res | Where-Object { $_.meta.type[0] -eq $type } | Select-Object -First 1
+  if (-not $x) { return $null }
+  $v = @($x.$type | Where-Object { $_ -and $null -ne $_.reportedValue.raw }) | Sort-Object asOfDate | Select-Object -Last 1
+  if (-not $v) { return $null }
+  if (([datetime]::Today - [datetime]::Parse($v.asOfDate, $inv)).TotalDays -gt 550) { return $null }   # dato viejo
+  return @{ v = [double]$v.reportedValue.raw; cur = "$($v.currencyCode)"; fecha = $v.asOfDate }
+}
+function Get-Item2($res, [string]$q, [string]$a) { $r = Get-Last $res $q; if ($r) { return $r }; return (Get-Last $res $a) }
+# Últimos 12 meses: suma de los 4 trimestres más recientes si son consecutivos y más nuevos que el "trailing" de Yahoo
+# (que a veces queda atrasado, ej. GGAL); si no, el trailing; si no, el último anual.
+function Get-TTM($res, [string]$base) {
+  $tr = Get-Last $res "trailing$base"
+  $x = $res | Where-Object { $_.meta.type[0] -eq "quarterly$base" } | Select-Object -First 1
+  if ($x) {
+    $q = @($x."quarterly$base" | Where-Object { $_ -and $null -ne $_.reportedValue.raw } | Sort-Object asOfDate | Select-Object -Last 4)
+    if ($q.Count -eq 4) {
+      $d0 = [datetime]::Parse($q[0].asOfDate, $inv); $d3 = [datetime]::Parse($q[3].asOfDate, $inv)
+      $nuevo = (-not $tr) -or ($d3 -gt [datetime]::Parse($tr.fecha, $inv))
+      if (($d3 - $d0).TotalDays -lt 300 -and ([datetime]::Today - $d3).TotalDays -lt 550 -and $nuevo) {
+        return @{ v = [double](($q | ForEach-Object { [double]$_.reportedValue.raw } | Measure-Object -Sum).Sum); cur = "$($q[3].currencyCode)"; fecha = $q[3].asOfDate }
+      }
+    }
+  }
+  if ($tr) { return $tr }
+  return (Get-Last $res "annual$base")
+}
+function Get-FX([string]$cur) {   # unidades de $cur por 1 USD
+  if (-not $cur) { $cur = 'USD' }
+  if ($FX.ContainsKey($cur)) { return $FX[$cur] }
+  $rate = $null
+  if ($cur -eq 'ARS') {
+    $a = Get-Json "https://query1.finance.yahoo.com/v8/finance/chart/GGAL.BA?range=5d&interval=1d"; $b = Get-Json "https://query1.finance.yahoo.com/v8/finance/chart/GGAL?range=5d&interval=1d"
+    if ($a -and $b) { $rate = [double]$a.chart.result[0].meta.regularMarketPrice * 10 / [double]$b.chart.result[0].meta.regularMarketPrice }
+  } else {
+    $j = Get-Json "https://query1.finance.yahoo.com/v8/finance/chart/USD$cur=X?range=5d&interval=1d"
+    if ($j -and $j.chart.result) { $rate = [double]$j.chart.result[0].meta.regularMarketPrice }
+    if ($cur -eq 'GBp' -and $rate) { $rate = $rate * 100 }
+  }
+  $FX[$cur] = $rate; Write-Host "  tipo de cambio $cur/USD = $rate"
+  return $rate
+}
+function ToUSD($it) { if (-not $it) { return $null }; $fx = Get-FX $it.cur; if (-not $fx) { return $null }; return $it.v / $fx }
+
 if ($crumb) {
+  $p2 = [int64]([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()); $p1 = $p2 - 3 * 365 * 86400
   foreach ($u in $uni) {
     if (-not $u.yahoo_usd -or $u.tipo -eq 'ETF') { continue }
-    $j = Get-Json "https://query2.finance.yahoo.com/v10/finance/quoteSummary/$([uri]::EscapeDataString($u.yahoo_usd))?modules=summaryDetail,defaultKeyStatistics,financialData&crumb=$crumb" $sess
+    $sy = [uri]::EscapeDataString($u.yahoo_usd)
+    $j = Get-Json "https://query2.finance.yahoo.com/v10/finance/quoteSummary/$sy`?modules=price,summaryDetail,defaultKeyStatistics,financialData&crumb=$crumb" $sess
     if ($null -eq $j -or $null -eq $j.quoteSummary.result) { Write-Host "fund $($u.yahoo_usd) SIN DATOS"; continue }
-    $r = $j.quoteSummary.result[0]; $parts = @()
-    foreach ($f in $FIELDS) { $o = $r.($f[0]); $val = $null; if ($o -and $o.($f[1]) -and $null -ne $o.($f[1]).raw) { $val = $o.($f[1]).raw }; $parts += "`"$($f[2])`":$(N $val)" }
+    $r = $j.quoteSummary.result[0]; $vals = [ordered]@{}
+    foreach ($f in $FIELDS) { $o = $r.($f[0]); $val = $null; if ($o -and $o.($f[1]) -and $null -ne $o.($f[1]).raw) { $val = $o.($f[1]).raw }; $vals[$f[2]] = $val }
+    if ($r.price -and $r.price.marketCap -and $r.price.marketCap.raw) { $vals['mcap'] = [double]$r.price.marketCap.raw }
+    foreach ($k2 in 'pe','pb','evEbitda','fcf','roe','margin','de') { $vals[$k2] = $null }   # se recalculan abajo
+    $vals['cur'] = $null; $vals['fx'] = $null; $vals['balance'] = $null
+    $ts = Get-Json "https://query2.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/$sy`?type=$TS_TYPES&period1=$p1&period2=$p2&crumb=$crumb" $sess
+    $res = if ($ts -and $ts.timeseries.result) { $ts.timeseries.result } else { @() }
+    $ni = Get-TTM $res 'NetIncome'; $eb = Get-TTM $res 'EBITDA'; $fc = Get-TTM $res 'FreeCashFlow'; $rv = Get-TTM $res 'TotalRevenue'
+    $eq = Get-Item2 $res 'quarterlyStockholdersEquity' 'annualStockholdersEquity'
+    $dt = Get-Item2 $res 'quarterlyTotalDebt' 'annualTotalDebt'; $ca = Get-Item2 $res 'quarterlyCashAndCashEquivalents' 'annualCashAndCashEquivalents'
+    $fin = ($u.sector -eq 'Bancos') -or ($SIN_EBITDA -contains $u.simbolo)
+    $mc = $vals['mcap']
+    if ($eq) { $vals['cur'] = $eq.cur; $vals['fx'] = Get-FX $eq.cur; $vals['balance'] = $eq.fecha }
+    $eqU = ToUSD $eq; $niU = ToUSD $ni
+    if ($mc -and $eqU -gt 0) { $vals['pb'] = $mc / $eqU }
+    if ($mc -and $niU -gt 0) { $vals['pe'] = $mc / $niU }
+    if ($ni -and $eq -and $eq.v -gt 0 -and $ni.cur -eq $eq.cur) { $vals['roe'] = $ni.v / $eq.v }
+    if ($ni -and $rv -and $rv.v -gt 0 -and $ni.cur -eq $rv.cur) { $vals['margin'] = $ni.v / $rv.v }
+    if (-not $fin) {
+      if ($dt -and $eq -and $eq.v -gt 0 -and $dt.cur -eq $eq.cur) { $vals['de'] = 100 * $dt.v / $eq.v }
+      $ebU = ToUSD $eb
+      if ($mc -and $ebU -gt 0) { $ev = $mc; if ($dt) { $ev += (ToUSD $dt) }; if ($ca) { $ev -= (ToUSD $ca) }; $vals['evEbitda'] = $ev / $ebU }
+      $vals['fcf'] = ToUSD $fc
+    }
+    # Fallback a Yahoo solo para ratios que no dependen de la moneda
+    if ($null -eq $vals['roe'] -and $r.financialData.returnOnEquity) { $vals['roe'] = $r.financialData.returnOnEquity.raw }
+    if ($null -eq $vals['margin'] -and $r.financialData.profitMargins) { $vals['margin'] = $r.financialData.profitMargins.raw }
+    # P/E forward: Yahoo divide precio del ADR por EPS estimado; si es incoherente con el P/E pasado (>6x de diferencia) se descarta
+    if ($vals['fpe'] -and $vals['pe'] -and ($vals['fpe'] -lt $vals['pe'] / 6 -or $vals['fpe'] -gt $vals['pe'] * 6)) { $vals['fpe'] = $null }
+    $parts = foreach ($k2 in $vals.Keys) { if ($vals[$k2] -is [string]) { "`"$k2`":$(JStr $vals[$k2])" } else { "`"$k2`":$(N $vals[$k2])" } }
     [void]$fund.Add("$(JStr $u.yahoo_usd):{$($parts -join ',')}")
-    Write-Host "fund $($u.yahoo_usd) ok"
+    Write-Host ("fund {0} ok  P/B {1}  P/E {2}  EV/EBITDA {3}  ({4})" -f $u.yahoo_usd, (N $vals['pb']), (N $vals['pe']), (N $vals['evEbitda']), $vals['cur'])
   }
 } else { Write-Host "No se pudo obtener el crumb de Yahoo: sin fundamentales." }
 

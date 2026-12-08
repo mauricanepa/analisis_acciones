@@ -20,7 +20,8 @@ const pp = (x, d = 0) => x == null || !isFinite(x) ? '–' : nf(x * 100, d) + '%
 const cls = x => x == null || !isFinite(x) ? '' : x >= 0 ? 'pos' : 'neg';
 const dstr = t => new Date(t * 86400000).toISOString().slice(0, 10);
 const fdate = t => { const d = new Date(t * 86400000); return d.getUTCDate() + '/' + (d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); };
-const tick = () => new Promise(r => setTimeout(r, 0));
+// pausa para que la página se redibuje; MessageChannel no se frena cuando la pestaña queda en segundo plano (setTimeout sí)
+const tick = () => new Promise(r => { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });
 const prog = (t, f) => { $('prog').textContent = t + (f != null ? ` · ${Math.round(f * 100)}%` : ''); };
 const t0 = Date.now();
 
@@ -512,5 +513,36 @@ $('prop').innerHTML = `<p>Con los datos al <b>${fdate(MT[E])}</b>, la estrategia
   <ul><li><b>Rebalanceo:</b> cada ${FINAL.reb} ruedas (${FINAL.reb === 5 ? 'semanal' : FINAL.reb === 20 ? 'mensual' : 'trimestral'}). Próximo: alrededor del ${fdate(nextD.getTime() / 86400000)}. En cada rebalanceo se vuelve a correr este reporte con datos nuevos y se ajusta la cartera.${FINAL.stop ? ' Entre rebalanceos, el activo que cae 15% desde la compra se vende y queda en liquidez hasta el siguiente.' : ''}</li>
   <li><b>Horizonte para evaluarla:</b> al menos <b>${hz.t}</b>. En la simulación, con ese plazo le ganó al universo el ${pp(hz.win)} de las veces y dio positivo el ${pp(hz.pos)}. Se pide como mínimo 6 meses y dos rebalanceos: con plazos más cortos el resultado depende mucho del momento de entrada. Estas cifras salen de la misma simulación con la que se eligió la estrategia, así que son optimistas.</li>
   <li><b>Cuándo abandonarla:</b> si la caída desde el máximo supera ${pc(Math.min(-0.15, pm.mdd * 1.3), 0)} (1,3 veces la peor caída de la simulación, ${pc(pm.mdd, 0)}), la estrategia se está comportando fuera de lo visto y conviene revisarla.</li></ul>`;
+// estrategia con reglas de riesgo: la elegida + tope de 2 por sector y 2 argentinos + invertir solo con la tasa a 10 años en baja.
+// No pasó la validación de la etapa 4 (empeora la 1.ª mitad); se muestra como estrategia aparte para comparar, no reemplaza a la elegida.
+{
+  const RV2 = { cap: 2, knife: FINAL.knife || 0, rg: true }, RS = withRV(FINAL, RV2), CAPC = { ...FINAL, cap: 2 }, RATEC = withRV(FINAL, { cap: FINAL.cap || 0, knife: FINAL.knife || 0, rg: true });
+  const PRR = sim(RS, true), rm = m3(PRR.ret), cm = m3(sim(CAPC).ret), tm = m3(sim(RATEC).ret), bm = m3(PR.ret);
+  const st4R = st4.find(R => R.v.cap === 2 && R.v.knife === (FINAL.knife || 0) && R.v.rg), mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
+  curve($('cEqR'), [{ r: BM.ew, col: COLS.ew }, { r: PR.ret, col: COLS.pick }, { r: PRR.ret, col: 'var(--upText)', w: 2.4 }], S0);
+  // tramos de la elegida y de la versión con reglas (mismo calendario de rebalanceo)
+  const LA = PR.logs, LBR = PRR.logs, TR = LA.map((x, i) => { const d1 = i + 1 < LA.length ? LA[i + 1].d : E, d0 = Math.min(x.d + 1, d1); return { d: x.d, d1, a: x, b: LBR[i], ta: met(PR.ret, d0, d1).tot, tb: met(PRR.ret, d0, d1).tot, te: met(BM.ew, d0, d1).tot }; }).filter(t => t.d1 > t.d);
+  const chipsR = (lg, d1) => lg && lg.pos.length ? lg.pos.map(([a]) => { const rr = C[a][d1] / C[a][lg.d] - 1; return `<span class="chip" title="${A[a].sector}">${A[a].sim} <span class="${cls(rr)}">${pc(rr, 0)}</span></span>`; }).join('') : `<span class="note">liquidez${REGV[rateR][lg ? lg.d : E] === 0 ? ' (tasa en suba)' : ''}</span>`;
+  const nA = TR.filter(t => t.ta < 0), nB = TR.filter(t => t.tb < 0), mRow = (t, m) => `<tr><td>${t}</td>${rowM(m.full)}<td class="n">${nf(m.is.sharpe, 2)}</td><td class="n">${nf(m.oos.sharpe, 2)}</td></tr>`;
+  const inv = (() => { let n = 0, k = 0; for (let d = S0; d <= E; d++) { if (REGV[rateR][d] === 1) n++; k++; } return n / k; })();
+  $('ruleStrat').innerHTML = `<p style="font-size:15px"><b>${cfgTxt(RS)}</b></p>
+  <p class="note">La estrategia elegida con dos reglas: como máximo 2 activos del mismo sector y 2 argentinos, y en liquidez cuando la tasa a 10 años subió en los últimos 3 meses (pasó el ${pp(1 - inv)} del período). Salen de los tramos que terminaron en pérdida: concentración en un país o sector y compras con la tasa en suba.</p>
+  <p class="flag" style="font-size:13px">⚠ No pasó la validación de la etapa 4: en esta estrategia empeora el Sharpe de la 1.ª mitad (${nf(bm.is.sharpe, 2)} → ${nf(rm.is.sharpe, 2)}) y de la 2.ª (${nf(bm.oos.sharpe, 2)} → ${nf(rm.oos.sharpe, 2)}), porque también deja afuera tramos muy buenos. A cambio, achica las caídas${st4R ? ` y en el walk-forward (elegir cada 6 meses con lo que se sabía, todas las estrategias con estas reglas) dio ${pc(st4R.wfm.cagr)} anual contra ${pc(wfm.cagr)} sin reglas` : ''}. Las reglas se eligieron mirando los tramos negativos, así que esta comparación también es optimista.</p>
+  <table><tr><th>Versión</th><th class="n">Anual</th><th class="n">Sharpe</th><th class="n">Caída máx.</th><th class="n">Sharpe 1.ª mitad</th><th class="n">Sharpe 2.ª mitad</th></tr>
+  ${mRow('<b>Con tope + filtro de tasa</b>', rm)}${mRow('Solo tope por sector y país', cm)}${mRow('Solo filtro de tasa', tm)}${mRow('Sin reglas (estrategia elegida)', bm)}${mRow('<span class="note">Universo con mismo peso</span>', m3(BM.ew))}</table>
+  <h4 style="margin-top:14px">Tramo por tramo</h4>
+  <p class="note">Tramos negativos: ${nB.length} de ${TR.length} con reglas (promedio ${pc(mean(nB.map(t => t.tb)))}) contra ${nA.length} sin reglas (promedio ${pc(mean(nA.map(t => t.ta)))}). Con reglas quedó mejor en ${TR.filter(t => t.tb > t.ta + 1e-9).length} tramos y peor en ${TR.filter(t => t.tb < t.ta - 1e-9).length}.</p>
+  <div class="scroll"><table><tr><th>Fecha</th><th>Sin reglas</th><th class="n">Tramo</th><th>Con reglas</th><th class="n">Tramo</th><th class="n">Universo</th></tr>
+  ${TR.map(t => `<tr><td>${fdate(MT[t.d])}</td><td>${chipsR(t.a, t.d1)}</td><td class="n ${cls(t.ta)}">${pc(t.ta)}</td><td>${chipsR(t.b, t.d1)}</td><td class="n ${cls(t.tb)}">${pc(t.tb)}</td><td class="n">${pc(t.te)}</td></tr>`).join('')}</table></div>`;
+  // cartera de hoy con reglas
+  const rateUp = REGV[rateR][E] === 0, rNow = rateUp ? [] : selTop(cand, FINAL.N, 2, FINAL.univ);
+  let rw = rNow.map(([a]) => FINAL.wt === 'iv' ? 1 / Math.max(0.05, VOL[KE][a]) : 1); { const sw = rw.reduce((s, x) => s + x, 0) || 1; rw = rw.map(w => w / sw * rNow.length / FINAL.N); }
+  const inMain = new Set(now.map(([a]) => a)), rcash = 1 - rw.reduce((s, x) => s + x, 0), tnx = d => TNX && isFinite(TNX[d]) ? nf(TNX[d], 2) + '%' : '–';
+  $('prop').insertAdjacentHTML('beforeend', `<h4 style="margin-top:18px">Cartera de la estrategia con reglas de riesgo (tope por sector y país + filtro de tasa)</h4>
+  <p class="note">Estrategia aparte, no validada como mejora (ver su sección). Tasa a 10 años: ${tnx(E)} hoy contra ${tnx(E - 63)} hace 3 meses → <b>${rateUp ? 'en suba: la regla indica estar en liquidez' : REGV[rateR][E] === 1 ? 'en baja: la regla permite invertir' : 'sin dato'}</b>.</p>
+  ${rNow.length ? `<table><tr><th>Activo</th><th>Tipo · sector</th><th class="n">Peso</th><th class="n">Precio (US$)</th></tr>
+  ${rNow.map(([a], i) => `<tr><td><b>${A[a].sim}</b>${inMain.has(a) ? '' : ' <span class="pos">distinto de la principal</span>'}</td><td class="note">${A[a].tipo} · ${A[a].sector}</td><td class="n">${pp(rw[i], 1)}</td><td class="n">${nf(C[a][E], C[a][E] < 10 ? 2 : 1)}</td></tr>`).join('')}
+  ${rcash > 0.005 ? `<tr><td>Liquidez</td><td></td><td class="n">${pp(rcash, 1)}</td><td></td></tr>` : ''}</table>` : `<p><b>Todo en liquidez</b> (letras del Tesoro de EE.UU. o equivalente) hasta que la tasa a 10 años vuelva a estar debajo de la de 3 meses antes. Se revisa en cada rebalanceo.</p>`}`);
+}
 $('report').style.display = '';
 })().catch(e => { document.getElementById('prog').textContent = 'Error: ' + e.message; console.error(e); });

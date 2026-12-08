@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulación de carteras</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.1);
+  --s1:#257de0;--s2:#f47230;--s7:#6a4ce2;--up:#0aac23;--down:#dc3c3d;--upText:#006c10;--downText:#c42f30;--wash:rgba(37,125,224,.08);--warn:#9a6700}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.1);
+  --s1:#338ced;--s2:#e76624;--s7:#9887ef;--up:#0aac23;--down:#eb6263;--upText:#53c556;--downText:#eb6263;--wash:rgba(51,140,237,.12);--warn:#fbb315}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1320px;margin:0 auto;padding:26px 20px 60px}
+h1{font-size:26px;margin:0 0 4px;font-weight:650} h2{font-size:19px;margin:34px 0 10px;font-weight:650} h3{font-size:15px;margin:0 0 6px;font-weight:650}
+.note{color:var(--ink2);font-size:12.5px} .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px} .grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.grid2{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse} th,td{padding:5px 7px;text-align:left;border-bottom:1px solid var(--grid);vertical-align:top}
+th{color:var(--ink2);font-weight:500;font-size:12px;white-space:nowrap} td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr[data-sim]{cursor:pointer} tr[data-sim]:hover td{background:var(--wash)}
+.pos{color:var(--upText)} .neg{color:var(--downText)} .hl{color:var(--s1)}
+.tag{display:inline-block;font-size:10px;font-weight:700;padding:0 5px;border-radius:4px;border:1px solid var(--border);color:var(--ink2);vertical-align:1px}
+.t-ARG{color:var(--s1)} .t-ETF{color:var(--s7)}
+.chip{display:inline-block;font-size:11.5px;background:var(--wash);border-radius:6px;padding:0 6px;margin:2px 4px 0 0}
+.flag{color:var(--warn);font-size:11.5px;margin-top:2px} .why{margin-top:1px}
+.prof.short{border-color:var(--downText)} .prof.short h3{color:var(--downText)}
+.prof .cnt{font-size:12px;color:var(--ink2);font-weight:500;border:1px solid var(--border);border-radius:99px;padding:0 7px;margin-left:4px}
+.mini td{border-bottom:1px solid var(--grid)} .rk{color:var(--ink2);width:20px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.seg{display:inline-flex;gap:0} .seg button{font:inherit;padding:5px 12px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);cursor:pointer;margin-left:-1px} .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0} .seg button:last-child{border-radius:0 8px 8px 0} .seg button:only-child{border-radius:8px} .seg button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.btn{font:inherit;font-size:12.5px;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
+h4{font-size:12px;margin:2px 0 6px;color:var(--ink2);font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.chartbox{position:relative} #taTip{position:absolute;display:none;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.25);min-width:180px;z-index:5}
+#taTip .d{font-weight:650;margin-bottom:3px} #taTip .r{display:flex;justify-content:space-between;gap:12px;color:var(--ink2)} #taTip .r b{color:var(--ink);font-weight:600}
+#opSeg button,#ewSeg button{font:inherit;padding:5px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink2);cursor:pointer} #ewSeg button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+input,select{font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
+.scroll{max-height:620px;overflow:auto} #rank th{position:sticky;top:0;background:var(--surface);cursor:pointer} #rank th.sorted{color:var(--ink)}
+.big{font-size:28px;font-weight:650} .score{font-weight:650;margin-top:4px}
+.factors{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px 18px;margin-top:10px}
+.grid2>*,.grid3>*{min-width:0} .kv{display:block;overflow-x:auto}
+.fac{display:grid;grid-template-columns:100px 1fr 28px;align-items:center;gap:6px;font-size:12.5px} .fac b{text-align:right}
+.bar{height:6px;background:var(--grid);border-radius:3px;overflow:hidden} .bar i{display:block;height:100%;background:var(--s1)}
+svg{width:100%;height:auto;display:block} svg text{font-size:10.5px;fill:var(--ink2);font-variant-numeric:tabular-nums}
+.kv td:first-child{color:var(--ink2)} .kv td{font-size:13px}
+.disc{background:var(--wash);border-radius:10px;padding:10px 14px;font-size:13px}
+.legend{font-size:12px;color:var(--ink2)} .legend i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin:0 4px 0 10px}
+ol li,ul li{margin:3px 0}
+</style>
+<link rel="stylesheet" href="../terminal.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Simulación de carteras: qué combinación de indicadores funcionó</h1>
+  <p class="note" id="meta"></p>
+  <p class="disc">Simulación sobre precios históricos de Yahoo Finance, con fines de análisis. <b>No es una recomendación de inversión</b> ni asesoramiento personalizado: no tiene en cuenta tu situación, tus objetivos ni tu tolerancia al riesgo. Los resultados pasados, y más todavía los elegidos entre miles de pruebas, no garantizan resultados futuros.</p>
+  <p class="hl" id="prog">Cargando…</p>
+  <div id="report" style="display:none">
+  <h2>Cómo se hizo</h2>
+  <div class="card"><ul>
+    <li><b>Carteras armadas sin mirar el futuro:</b> en cada fecha de rebalanceo se calculan los indicadores con los precios hasta ese día, se ordenan los activos y se compran los mejores. Después se mide qué pasó con esos precios día por día.</li>
+    <li><b>Costos:</b> 0,6% por lado sobre cada compra o venta (comisión, derechos de mercado y diferencia entre compra y venta en BYMA). La liquidez rinde la tasa de las letras del Tesoro de EE.UU. Para los cortos se suma 4% anual por el préstamo de los papeles.</li>
+    <li><b>Precios en dólares</b> del subyacente (para las argentinas sin ADR, en pesos divididos por el CCL).</li>
+    <li><b>Primero cada indicador solo y de a pares</b> con parámetros fijos de antemano. Después, los 12 mejores de la primera mitad del período se cruzan con universo, cantidad de activos, frecuencia de rebalanceo, filtros de tendencia, ponderación y stop.</li>
+    <li><b>Dos mitades:</b> con la primera se elige y con la segunda se comprueba. Además, un <b>walk-forward</b> cada 6 meses elige la mejor estrategia con lo que se sabía hasta ese día y la usa los 6 meses siguientes.</li>
+    <li><b>Lo que la simulación no captura:</b> el universo son los activos que existen hoy (los que dejaron de cotizar no están, y eso mejora los números del pasado); los fundamentales no se usan porque no hay datos de cada fecha; no hay deslizamiento en la ejecución ni límites de liquidez; y en BYMA el corto depende de conseguir los papeles.</li>
+  </ul></div>
+
+  <h2>Referencias</h2>
+  <div class="card" id="bench"></div>
+
+  <h2>Etapa 1: cada indicador y oscilador</h2>
+  <div class="card"><div id="st1txt"></div>
+    <h4>Indicadores solos (10 activos, rebalanceo mensual, mismo peso)</h4><div class="scroll" id="single"></div>
+    <h4 style="margin-top:14px">Combinaciones de a dos: las 15 mejores y las 5 peores de la 1.ª mitad</h4><div class="scroll" id="pairs"></div></div>
+
+  <h2>Etapa 2: parámetros</h2>
+  <div class="card"><div id="st2txt"></div>
+    <h4>Efecto de cada parámetro</h4><div id="params"></div>
+    <h4 style="margin-top:14px">Las 15 mejores configuraciones de la 1.ª mitad y cómo les fue en la 2.ª</h4><div class="scroll" id="top2"></div></div>
+
+  <h2>Walk-forward: elegir con lo que se sabía en cada momento</h2>
+  <div class="card" id="wf"></div>
+
+  <h2>Estrategia elegida</h2>
+  <div class="card">
+    <div class="legend"><i style="background:var(--s1);height:3px"></i>Estrategia elegida<i style="background:var(--s2)"></i>Walk-forward<i style="background:var(--ink2)"></i>Universo, mismo peso<i style="background:var(--s7)"></i>S&amp;P 500<i style="background:var(--upText)"></i>Argentina (ARGT)</div>
+    <svg id="cEq"></svg><div class="note">Caída desde el máximo de la estrategia elegida</div><svg id="cDD"></svg>
+    <div id="pick" style="margin-top:10px"></div></div>
+  <h2>Carteras en distintos momentos</h2>
+  <div class="card" id="hist"></div>
+  <h2>Ventas en corto</h2>
+  <div class="card" id="shorts"></div>
+  <h2>Con qué plazo funcionó</h2>
+  <div class="card" id="horiz"></div>
+  <h2>Cartera propuesta por el modelo</h2>
+  <div class="card" id="prop"></div>
+  <p class="disc" style="margin-top:14px">La cartera de arriba es lo que surge hoy de aplicar mecánicamente la estrategia que mejor resistió la simulación. No es una recomendación personal: antes de usar algo así hay que considerar el propio perfil de riesgo, los impuestos, los costos reales del broker y la liquidez de cada CEDEAR en BYMA.</p>
+  </div>
+</div>
+<script src="datos/datos.js"></script>
+<script src="elliott.js"></script>
+<script src="opciones.js"></script>
+<script src="macro.js"></script>
+<script src="motor_quant.js"></script>
+<script src="backtest.js"></script>
+<script src="../actualizar.js"></script>
+</body>
+</html>

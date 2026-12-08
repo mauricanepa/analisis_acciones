@@ -12,18 +12,9 @@ Si no querés que actualice al arrancar, usá `iniciar.bat rapido`. Para cerrar 
 
 ## Contenido
 
-### Reportes de análisis técnico: GGAL e YPF
-- `GGAL_analisis_tecnico.html` y `YPF_analisis_tecnico.html`: análisis en BYMA y en ADR (EE.UU.). Incluyen:
-  - gráfico interactivo diario (2 años) y semanal (10 años)
-  - indicadores y niveles de soporte y resistencia
-  - ondas de Elliott: se prueban todas las combinaciones de conteo, se validan las reglas y se puntúan según Fibonacci
-- `fuentes/`: datos, textos y motor de los reportes. Para regenerarlos:
-  ```powershell
-  powershell -File fuentes\build.ps1
-  ```
-
 ### Screener cuantitativo: acciones argentinas, CEDEARs y ETFs (`screener/`)
 Analiza unos 127 activos en dólares, sobre el subyacente:
+- análisis técnico de cada activo, en US$ y en BYMA (pesos): velas diarias o semanales con SMA, RSI y MACD, indicadores, soportes y resistencias automáticos, estructura de la tendencia y escenarios
 - riesgo: volatilidad, GARCH, drawdown, VaR y CVaR
 - estadística: estacionalidad, exponente de Hurst, régimen de Markov (HMM)
 - relativo: betas, pares cointegrados y CCL implícito de los CEDEARs
@@ -36,7 +27,9 @@ Analiza unos 127 activos en dólares, sobre el subyacente:
 - candidatos a venta en corto, con un puntaje short propio
 - hipótesis verificables que se controlan rueda a rueda (quedan en `hipotesis.json`, no se versiona)
 
-Con todo eso arma 8 filtros de oportunidades: 6 para comprar y 2 para vender en corto. Uso:
+Con todo eso arma 8 filtros de oportunidades: 6 para comprar y 2 para vender en corto.
+
+`screener/backtest.html` simula carteras armadas en cada fecha con los datos de ese momento, con costos de operación. Prueba 18 indicadores y osciladores solos y de a pares, cruza los mejores con universo, cantidad de activos, frecuencia de rebalanceo, filtros, ponderación y stop (unas 6.000 simulaciones en el navegador, menos de un minuto), y valida con dos mitades, walk-forward y Sharpe deflactado. Al final muestra la cartera que surge hoy de la estrategia más estable y cada cuánto rebalancearla. Uso:
 ```powershell
 cd screener
 powershell -ExecutionPolicy Bypass -File actualizar.ps1   # descarga los datos a screener/datos/ (no se versionan)
@@ -51,6 +44,9 @@ Más detalles en `screener/LEEME.md`.
   ```powershell
   powershell -ExecutionPolicy Bypass -File videos\capturar.ps1
   ```
+
+### Reportes viejos de GGAL e YPF
+`GGAL_analisis_tecnico.html`, `YPF_analisis_tecnico.html` y `fuentes/` quedan como archivo histórico: ya no están en el menú ni se actualizan, porque todo su análisis está ahora en el screener.
 
 ## Aviso
 Herramienta de análisis con fines informativos y educativos. No constituye recomendación de inversión ni asesoramiento financiero. Los datos provienen de Yahoo Finance y Banco Comafi. Sus términos de uso no permiten redistribuirlos, por eso los datos del screener no se incluyen en este repositorio.

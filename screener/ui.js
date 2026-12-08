@@ -111,9 +111,6 @@ function showDetail(sim) {
   $('dTitle').innerHTML = `${a.sim} ${tag(a)} <span class="note">${a.sector}${a.usd ? ' · subyacente ' + a.usd : ''}${a.conv ? ' · convertido a US$ con el CCL de GGAL' : ''}</span>`;
   $('dHead').innerHTML = `<div class="big">US$ ${px(a.last)}</div><div class="note">al ${a.date}</div><div class="score">Puntaje ${nf(a.score, 0)} · <span class="${a.shortScore >= 65 ? 'neg' : ''}">puntaje short ${nf(a.shortScore, 0)}</span></div>${a.flags.length ? `<div class="flag">⚠ ${a.flags.join(' · ')}</div>` : ''}
     <div class="factors">${[['Momentum', a.sc.mom], ['Tendencia', a.sc.trend], ['Valor', a.sc.value], ['Calidad', a.sc.quality], ['Crecimiento', a.sc.growth], ['Análogos', a.sc.edge], ['Riesgo/retorno', a.sc.risk], ['Monte Carlo', a.sc.mc], ['Elliott', a.sc.elliott]].map(([k, v]) => `<div class="fac"><span>${k}</span><div class="bar"><i style="width:${v == null ? 0 : v}%"></i></div><b>${v == null ? '–' : nf(v, 0)}</b></div>`).join('')}</div>`;
-  // gráfico de precio
-  const sl = arr => arr.slice(k0); const xl = []; let pm = -1; for (let i = k0; i < n; i++) { const d = new Date(s.t[i] * 86400000); if (d.getUTCMonth() !== pm && d.getUTCMonth() % 3 === 0 && i > k0 + 5) xl.push([i - k0, MES[d.getUTCMonth()] + ' ' + String(d.getUTCFullYear()).slice(2)]); pm = d.getUTCMonth(); }
-  lineChart($('cPrice'), 760, 300, [{ y: sl(s.c), color: 'var(--ink)', w: 1.5 }, { y: sl(I.sma50), color: 'var(--s2)' }, { y: sl(I.sma200), color: 'var(--s7)' }], { log: true, xlab: xl, hband: { lo: a.vp.vaLo, hi: a.vp.vaHi, color: 'var(--s1)' }, hl: [{ v: a.vp.poc, label: 'POC', color: 'var(--s1)' }, a.vwapHi ? { v: a.vwapHi, label: 'VWAP desde máx.', color: 'var(--downText)' } : null, a.vwapLo ? { v: a.vwapLo, label: 'VWAP desde mín.', color: 'var(--upText)' } : null].filter(Boolean) });
   // Monte Carlo
   const fan = a.mc.fan, hist = s.c.slice(-60), Hh = hist.length; const pad = Array(Hh - 1).fill(null);
   lineChart($('cMC'), 380, 220, [{ y: hist.concat(Array(60).fill(null)), color: 'var(--ink)' }, { y: pad.concat([a.last], fan.map(f => f[2])), color: 'var(--s1)', dash: '4 3' }], { band: { lo: pad.concat([a.last], fan.map(f => f[0])), hi: pad.concat([a.last], fan.map(f => f[4])), color: 'var(--s1)' }, band2: { lo: pad.concat([a.last], fan.map(f => f[1])), hi: pad.concat([a.last], fan.map(f => f[3])), color: 'var(--s1)' }, xlab: [[0, '−60'], [Hh - 1, 'hoy'], [Hh + 59, '+60']] });
@@ -147,34 +144,83 @@ function showDetail(sim) {
     ['Crecimiento de ventas / ganancias', `${pc(f.revG, 0)} / ${pc(f.epsG, 0)}`], ['Dividendo', pp(f.dy, 2)], ['Precio objetivo promedio de analistas', f.target ? `${px(f.target)} (${pc(f.upside, 0)})` : '–', f.nAn ? `${f.nAn} analistas · recomendación ${nf(f.rec, 1)} (1 = compra, 5 = venta)` : null], ['Capitalización', f.mcap ? 'US$ ' + nf(f.mcap / 1e9, 1) + ' mil M' : '–'],
     ['Balance usado', f.balance ? `${f.balance} · en ${f.cur}` : '–', f.cur && f.cur !== 'USD' ? `convertido a USD a ${nf(f.fx, 2)} ${f.cur}/US$${f.cur === 'ARS' ? ' (CCL)' : ''}; resultados de los últimos 12 meses` : 'resultados de los últimos 12 meses']])
     + `<p class="note">Percentiles en el universo: valor ${nf(a.sc.value, 0)} · calidad ${nf(a.sc.quality, 0)} · crecimiento ${nf(a.sc.growth, 0)} · recorrido según analistas ${nf(a.sc.analysts, 0)}.</p>` : '<p class="note">Sin datos fundamentales (ETF, o acción argentina sin ADR).</p>';
-  curA = a; renderEW(); opMkt = a.opt && a.opt.us ? 'us' : 'ba'; renderOpt();
+  if (curA !== a) { ewPick = null; if (!(a.loc && a.loc.c && a.loc.c.length > 60)) taMkt = 'us'; }
+  curA = a; renderTA(); renderEW(); opMkt = a.opt && a.opt.us ? 'us' : 'ba'; renderOpt();
   if (window.HIPO) { const hs = window.HIPO.porSim(a.sim).slice(-6).reverse(); if (hs.length) $('dHead').insertAdjacentHTML('beforeend', `<div style="margin-top:10px"><div class="note"><b>Hipótesis sobre ${a.sim}</b></div>${hs.map(({ h, r }) => `<div class="note">${h.fecha} · ${h.texto} → <b class="${r.estado === 'acierto' ? 'pos' : r.estado === 'error' ? 'neg' : ''}">${r.estado}</b> (${pc(r.ret)})</div>`).join('')}</div>`); }
   $('detail').scrollIntoView({ behavior: 'smooth' });
 }
-// ---- detalle: ondas de Elliott ----
-let curA = null, ewTF = 'D';
-$('ewSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; ewTF = b.dataset.tf; $('ewSeg').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); renderEW(); });
+// ---- detalle: ondas de Elliott (sigue el mercado elegido en el panel técnico) ----
+let curA = null, ewTF = 'D', ewPick = null;
+$('ewSeg').addEventListener('click', e => { const b = e.target.closest('button[data-tf]'); if (!b) return; ewTF = b.dataset.tf; ewPick = null; $('ewSeg').querySelectorAll('button[data-tf]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderEW(); });
 const ruleIco = st => st === true ? '<span class="pos">✓</span>' : st === false ? '<span class="neg">✗</span>' : st === 'pend' ? '<span class="note" title="pendiente">…</span>' : '<span class="flag" title="advertencia">!</span>';
 function renderEW() {
-  const a = curA; if (!a) return; const E = a.ew;
-  if (!E) { $('pEW').innerHTML = '<p class="note">Sin conteos de Elliott para este activo.</p>'; $('pEWalt').innerHTML = ''; $('cEW').innerHTML = ''; return; }
-  const T = ewTF === 'D' ? E.D : E.W, c = T.best, s = a.s;
+  const a = curA; if (!a) return; const mkt = taMkt, E = ewOf(a, mkt), s = taSeries(a);
+  if (!E) { $('pEW').innerHTML = '<p class="note">Sin conteos de Elliott para este activo.</p>'; $('pEWalt').innerHTML = ''; $('cEW').innerHTML = ''; $('ewSel').textContent = ''; return; }
+  const T = ewTF === 'D' ? E.D : E.W, picked = ewPick && ewPick.tf === ewTF && ewPick.mkt === mkt && T.top.includes(ewPick.c) ? ewPick.c : null, c = picked || T.best;
   const rows = ewTF === 'D' ? EWQ.rowsOf(s) : EWQ.weekly(EWQ.rowsOf(s)), n = rows.length;
   const k0 = ewTF === 'D' ? Math.max(0, Math.min(c ? c.points[0].i - 15 : n - 252, n - 252)) : 0;
   const xl = []; let pm = -1; for (let i = k0; i < n; i++) { const d = new Date(rows[i].t * 86400000), m = d.getUTCMonth(); if (m !== pm && (ewTF === 'D' ? m % 3 === 0 : m === 0) && i > k0 + 3) xl.push([i - k0, (ewTF === 'D' ? MES[m] + ' ' : '') + String(d.getUTCFullYear()).slice(ewTF === 'D' ? 2 : 0)]); pm = m; }
   const hl = c ? [...c.targets.map(t => ({ v: t.p, label: t.r, color: 'var(--upText)' })), c.inval ? { v: c.inval, label: 'invalidación', color: 'var(--downText)' } : null].filter(h => h && h.v > 0) : [];
   lineChart($('cEW'), 760, 300, [{ y: rows.slice(k0).map(r => r.c), color: 'var(--ink2)', w: 1.25 }], { log: ewTF === 'W', xlab: xl, hl, pts: c ? c.points.filter(p => p.i >= k0).map(p => ({ i: p.i - k0, v: p.p, label: p.label })) : [] });
-  $('ewSel').innerHTML = `Señal combinada <b>${ewTag(a)}</b> (${ewTxt(E.signal)}) · sesgo ${nf(E.bias, 2)} × confianza ${nf(E.conf, 2)}`;
+  $('ewSel').innerHTML = `${mkt === 'ba' ? '<b>BYMA, en pesos</b> · ' : ''}Señal combinada <b>${ewTag({ ew: E })}</b> (${ewTxt(E.signal)}) · sesgo ${nf(E.bias, 2)} × confianza ${nf(E.conf, 2)}${mkt === 'ba' ? ' · <span class="note">el puntaje usa la señal en US$</span>' : ''}`;
   if (!c) { $('pEW').innerHTML = '<p class="note">No hay conteos válidos en este marco temporal.</p>'; $('pEWalt').innerHTML = ''; return; }
-  const last = a.last;
-  $('pEW').innerHTML = kv([['Conteo con mejor ajuste', c.pattern], ['Onda en curso', `${c.cur} (${c.curDir})`, c.why], ['Puntaje del conteo', nf(c.score, 2), `zigzag ${c.thrs.map(t => Math.round(t * 100) + '%').join(', ')} · variante "${c.variant}"`],
+  const last = s.c[s.c.length - 1];
+  $('pEW').innerHTML = kv([[picked ? 'Conteo elegido' : 'Conteo con mejor ajuste', c.pattern], ['Onda en curso', `${c.cur} (${c.curDir})`, c.why], ['Puntaje del conteo', nf(c.score, 2), `zigzag ${c.thrs.map(t => Math.round(t * 100) + '%').join(', ')} · variante "${c.variant}"`],
     ['Sesgo del marco ' + (ewTF === 'D' ? 'diario' : 'semanal'), `${nf(T.bias, 2)}`, `confianza ${nf(T.conf, 2)} · ${T.n} conteos válidos · acuerdo ${pp(T.agree)}`],
     ...c.targets.map(t => [`Objetivo: ${t.r}`, px(t.p), pc(t.p / last - 1)]), c.inval ? ['Invalidación', px(c.inval), pc(c.inval / last - 1)] : null,
-    E.rr != null && T === (E.ref === E.D.best ? E.D : E.W) ? ['Objetivo / invalidación', nf(E.rr, 1) + ' a 1', 'recorrido al objetivo más cercano contra distancia a la invalidación'] : null])
-    + `<table class="kv" style="margin-top:6px">${c.rules.map(r => `<tr><td>${ruleIco(r.state)} ${r.name}</td></tr>`).join('')}${c.guides.map(g => `<tr><td class="note">${g.name}: ${nf(g.r, 3)} · ajuste ${nf(g.sc, 2)}</td></tr>`).join('')}</table>`;
-  $('pEWalt').innerHTML = `<div class="note">Mejores conteos alternativos (los que pesan en la señal)</div><table class="kv"><tr><th>Conteo</th><th>Onda</th><th class="n">Sesgo</th><th class="n">Puntaje</th></tr>${T.top.map(x => `<tr><td>${x.pattern}<div class="note">desde ${px(x.points[0].p)} (${x.points[0].d})</div></td><td>${x.cur}</td><td class="n ${x.bias > 0 ? 'pos' : x.bias < 0 ? 'neg' : ''}">${nf(x.bias, 1)}</td><td class="n">${nf(x.score, 2)}</td></tr>`).join('')}</table>
+    !picked && E.rr != null && T === (E.ref === E.D.best ? E.D : E.W) ? ['Objetivo / invalidación', nf(E.rr, 1) + ' a 1', 'recorrido al objetivo más cercano contra distancia a la invalidación'] : null])
+    + `<table class="kv" style="margin-top:6px">${c.rules.map(r => `<tr><td>${ruleIco(r.state)} ${r.name}</td></tr>`).join('')}${c.guides.map(g => `<tr><td class="note">${g.name}: ${nf(g.r, 3)} · ajuste ${nf(g.sc, 2)}</td></tr>`).join('')}</table>
+    <p style="margin:8px 0 0"><button class="btn" id="ewToTA">Ver este conteo sobre las velas</button></p>`;
+  $('pEWalt').innerHTML = `<div class="note">Mejores conteos alternativos (los que pesan en la señal). Tocá uno para verlo en el gráfico.</div><table class="kv"><tr><th>Conteo</th><th>Onda</th><th class="n">Sesgo</th><th class="n">Puntaje</th></tr>${T.top.map((x, k) => `<tr data-k="${k}" style="cursor:pointer${x === c ? ';background:var(--wash)' : ''}"><td>${x === c ? '▶ ' : ''}${x.pattern}<div class="note">desde ${px(x.points[0].p)} (${x.points[0].d})</div></td><td>${x.cur}</td><td class="n ${x.bias > 0 ? 'pos' : x.bias < 0 ? 'neg' : ''}">${nf(x.bias, 1)}</td><td class="n">${nf(x.score, 2)}</td></tr>`).join('')}</table>
     <p class="note">Elliott es interpretativo: varios conteos pueden ser válidos a la vez. Por eso la señal pondera los mejores en lugar de elegir uno, y conviene vigilar la invalidación.</p>`;
 }
+$('pEWalt').addEventListener('click', e => { const tr = e.target.closest('tr[data-k]'); if (!tr || !curA) return; const E = ewOf(curA, taMkt); if (!E) return; const T = ewTF === 'D' ? E.D : E.W;
+  ewPick = { tf: ewTF, mkt: taMkt, c: T.top[+tr.dataset.k] }; renderEW(); if (taEW && taTF === ewTF) renderTA(); });
+$('pEW').addEventListener('click', e => { if (e.target.id !== 'ewToTA') return; taEW = true; $('taEW').checked = true; if (taTF !== ewTF) { taTF = ewTF; taN = 0; } renderTA(); $('taCard').scrollIntoView({ behavior: 'smooth' }); });
+
+// ---- detalle: análisis técnico (velas, indicadores, niveles, estructura y escenarios) ----
+let taMkt = 'us', taTF = 'D', taN = 126, taEW = false;
+const TA_RNG = { D: [['3M', 63], ['6M', 126], ['1A', 252], ['2A', 504], ['5A', 1300]], W: [['1A', 52], ['3A', 156], ['5A', 270]] };
+const hasBA = a => !!(a.loc && a.loc.c && a.loc.c.length > 60);
+const taSeries = a => taMkt === 'ba' && hasBA(a) ? a.loc : a.s;
+function ewOf(a, mkt) { if (mkt !== 'ba' || !hasBA(a)) return a.ew; if (a._ewLoc === undefined) { try { a._ewLoc = EWQ.analyze(a.loc); } catch (e) { a._ewLoc = null; } } return a._ewLoc; }
+function taOf(a) { const k = (taMkt === 'ba' && hasBA(a) ? 'ba' : 'us') + taTF; a._ta = a._ta || {}; if (!a._ta[k]) a._ta[k] = TAQ.analyze(taSeries(a), taTF); return a._ta[k]; }
+const retOf = (s, k) => s && s.c.length > k ? s.c[s.c.length - 1] / s.c[s.c.length - 1 - k] - 1 : null;
+function renderTA() {
+  const a = curA; if (!a) return; const ba = hasBA(a); if (!ba) taMkt = 'us';
+  $('taMkt').innerHTML = `<button data-m="us" aria-pressed="${taMkt === 'us'}">${a.conv ? 'US$ (pesos al CCL)' : (a.usd || a.sim) + ' · US$'}</button>` + (ba ? `<button data-m="ba" aria-pressed="${taMkt === 'ba'}">BYMA · $</button>` : '');
+  $('taTF').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tf === taTF));
+  const T = taOf(a), R = T.R, N = R.length, E = ewOf(a, taMkt), ewT = E ? (taTF === 'D' ? E.D : E.W) : null;
+  const ewC = taEW && ewT ? (ewPick && ewPick.tf === taTF && ewPick.mkt === taMkt && ewT.top.includes(ewPick.c) ? ewPick.c : ewT.best) : null;
+  const rng = []; for (const r of TA_RNG[taTF]) { rng.push(r); if (r[1] >= N) break; }
+  if (ewC) { const need = N - ewC.points[0].i + 8; if (taN < need) taN = (rng.find(([, n]) => n >= need) || rng[rng.length - 1])[1]; }
+  if (!rng.some(([, n]) => n === taN)) taN = (rng.find(([, n]) => n >= (taTF === 'D' ? 126 : 156)) || rng[rng.length - 1])[1];
+  $('taRng').innerHTML = rng.map(([l, n]) => `<button data-n="${n}" aria-pressed="${n === taN}">${l}</button>`).join('');
+  TAQ.chart($('cTA'), $('taTip'), R, T.I, { n: taN, log: taTF === 'W', weekly: taTF === 'W', levels: ewC ? [] : T.L.R.concat(T.L.S), ew: ewC });
+  $('legLev').style.display = ewC ? 'none' : ''; $('legEWta').style.display = ewC ? '' : 'none';
+  const cur = taMkt === 'ba' ? '$' : 'US$', last = R[N - 1].c, F = TAQ.fpx;
+  $('taBadge').innerHTML = `<span class="${T.sum.badge[1]}">${T.sum.badge[0]}</span> <span class="note">${taTF === 'W' ? 'semanal' : 'diario'} · ${cur} ${F(last)}</span>`;
+  $('taSum').innerHTML = T.sum.pts.map(p => `<li>${p}</li>`).join('');
+  const st = T.S, seq = arr => arr.length ? arr.map(p => `<span title="${p.tent ? 'en curso, ' : ''}${new Date(p.t * 86400000).toISOString().slice(0, 10)}">${F(p.p)}${p.tent ? '*' : ''}</span>`).join(' → ') : '–';
+  $('taStr').innerHTML = `<p style="margin:0 0 4px"><b class="${st.cls}">${st.txt}</b></p><table class="kv"><tr><td>Máximos</td><td>${seq(st.H)}</td></tr><tr><td>Mínimos</td><td>${seq(st.L)}</td></tr></table><p class="note" style="margin:4px 0 0">Giros de al menos ${nf(st.thr * 100, 0)}% (según la volatilidad del activo). * = giro todavía en curso. Pasá el mouse por cada valor para ver la fecha.</p>`;
+  const lrow = l => `<tr><td><span class="${l.t === 'R' ? 'neg' : 'pos'}">${l.t === 'R' ? 'Resistencia' : 'Soporte'}</span></td><td class="n">${F(l.v)}</td><td class="n">${pc(l.v / last - 1)}</td><td class="note">${l.ref}</td></tr>`;
+  $('taLev').innerHTML = `<table class="kv"><tr><th>Tipo</th><th class="n">Nivel (${cur})</th><th class="n">Distancia</th><th>Referencia</th></tr>${T.L.R.slice().reverse().map(lrow).join('')}<tr><td><b>Precio actual</b></td><td class="n"><b>${F(last)}</b></td><td></td><td></td></tr>${T.L.S.map(lrow).join('')}</table>
+    ${T.L.R.length ? '' : '<p class="note">No hay resistencias por encima en el período: está en máximos.</p>'}${T.L.S.length ? '' : '<p class="note">No hay soportes por debajo en el período: está en mínimos.</p>'}
+    <p class="note" style="margin:4px 0 0">Giros del precio de ${T.L.per}, agrupados cuando están a menos de ~0,6 ATR entre sí, más las SMA 50 y 200. Cuantos más giros tiene un nivel, más pesa.</p>`;
+  $('taInd').innerHTML = kv(T.ind);
+  const sc = TAQ.scenarios(R, T.I, T.L, ewT ? { best: ewC || ewT.best } : null, T.wk);
+  $('taEsc').innerHTML = `<table class="kv"><tr><td><b class="pos">▲ Suba</b></td><td>${sc.up}</td></tr><tr><td><b class="neg">▼ Baja</b></td><td>${sc.dn}</td></tr><tr><td><b>◆ Mientras tanto</b></td><td>${sc.mid}</td></tr></table>${sc.ewTxt ? `<p class="note" style="margin:6px 0 0">${sc.ewTxt}</p>` : ''}`;
+  let note = '';
+  if (ba && !a.conv) { const k3 = 63, k1 = 252, rU3 = retOf(a.s, k3), rB3 = retOf(a.loc, k3), rU1 = retOf(a.s, k1), rB1 = retOf(a.loc, k1);
+    note = `<b>Comparación entre mercados:</b> en 3 meses ${pc(rB3)} en pesos (BYMA) contra ${pc(rU3)} en US$${rB1 != null && rU1 != null ? `; en 1 año ${pc(rB1)} contra ${pc(rU1)}` : ''}. La diferencia es el movimiento del dólar CCL${a.cedear ? ` (implícito hoy: $ ${nf(a.cedear.cclImp, 0)})` : ''}. Para leer la tendencia en moneda dura, manda el gráfico en US$.`; }
+  else if (a.conv) note = 'Sin cotización en el exterior: el gráfico en US$ es el precio en pesos dividido por el CCL de GGAL.';
+  $('taNote').innerHTML = note;
+}
+$('taMkt').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; taMkt = b.dataset.m; ewPick = null; renderTA(); renderEW(); });
+$('taTF').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; taTF = b.dataset.tf; taN = 0; renderTA(); });
+$('taRng').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; taN = +b.dataset.n; renderTA(); });
+$('taEW').addEventListener('change', e => { taEW = e.target.checked; renderTA(); });
+{ let rt = null; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (curA && $('detail').style.display !== 'none') renderTA(); }, 150); }); }
 
 // ---- detalle: opciones ----
 let opMkt = 'us';

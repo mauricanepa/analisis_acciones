@@ -199,5 +199,5 @@ function stats(ev) {
   const bull = grp(e => e.sig >= 0.1), bear = grp(e => e.sig <= -0.1);
   return { n: ev.length, all, buckets, ic, spread60: bull.avg60 != null && bear.avg60 != null ? bull.avg60 - bear.avg60 : null, bull, bear };
 }
-return { analyze, backtest, backtestSync, weekly, rowsOf };
+return { analyze, backtest, backtestSync, weekly, rowsOf, signalAt };
 })();

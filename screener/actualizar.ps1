@@ -28,26 +28,26 @@ function Get-Series([string]$sym, [string]$range) {
   $r = $j.chart.result[0]; if ($null -eq $r.timestamp) { return $null }
   $q = $r.indicators.quote[0]; $adj = $null
   if ($r.indicators.adjclose) { $adj = $r.indicators.adjclose[0].adjclose }
-  $t = New-Object System.Text.StringBuilder; $c = New-Object System.Text.StringBuilder; $h = New-Object System.Text.StringBuilder; $l = New-Object System.Text.StringBuilder; $v = New-Object System.Text.StringBuilder
+  $t = New-Object System.Text.StringBuilder; $o = New-Object System.Text.StringBuilder; $c = New-Object System.Text.StringBuilder; $h = New-Object System.Text.StringBuilder; $l = New-Object System.Text.StringBuilder; $v = New-Object System.Text.StringBuilder
   $n = 0
   for ($i = 0; $i -lt $r.timestamp.Count; $i++) {
     $cl = $q.close[$i]; if ($null -eq $cl -or $null -eq $q.high[$i] -or $null -eq $q.low[$i]) { continue }
     $f = 1.0; if ($adj -and $null -ne $adj[$i] -and [double]$cl -ne 0) { $f = [double]$adj[$i] / [double]$cl }
     $day = [math]::Floor($r.timestamp[$i] / 86400)
-    if ($n -gt 0) { [void]$t.Append(','); [void]$c.Append(','); [void]$h.Append(','); [void]$l.Append(','); [void]$v.Append(',') }
-    [void]$t.Append($day); [void]$c.Append((N ([double]$cl * $f))); [void]$h.Append((N ([double]$q.high[$i] * $f))); [void]$l.Append((N ([double]$q.low[$i] * $f)))
+    if ($n -gt 0) { [void]$t.Append(','); [void]$o.Append(','); [void]$c.Append(','); [void]$h.Append(','); [void]$l.Append(','); [void]$v.Append(',') }
+    [void]$t.Append($day); [void]$o.Append($(if ($null -ne $q.open[$i]) { N ([double]$q.open[$i] * $f) } else { 'null' })); [void]$c.Append((N ([double]$cl * $f))); [void]$h.Append((N ([double]$q.high[$i] * $f))); [void]$l.Append((N ([double]$q.low[$i] * $f)))
     $vol = $q.volume[$i]; if ($null -eq $vol) { $vol = 0 }; [void]$v.Append([int64]$vol)
     $n++
   }
   if ($n -lt 30) { return $null }
-  return "{`"cur`":$(JStr $r.meta.currency),`"t`":[$t],`"c`":[$c],`"h`":[$h],`"l`":[$l],`"v`":[$v]}"
+  return "{`"cur`":$(JStr $r.meta.currency),`"t`":[$t],`"o`":[$o],`"c`":[$c],`"h`":[$h],`"l`":[$l],`"v`":[$v]}"
 }
 
 $series = [ordered]@{}
 $todo = New-Object System.Collections.ArrayList
 foreach ($u in $uni) {
   if ($u.yahoo_usd) { [void]$todo.Add(@($u.yahoo_usd, '5y')) }
-  if ($u.yahoo_local) { $rg = if (-not $u.yahoo_usd -or $u.yahoo_local -eq 'GGAL.BA') { '5y' } else { '1y' }; [void]$todo.Add(@($u.yahoo_local, $rg)) }
+  if ($u.yahoo_local) { $rg = if (-not $u.yahoo_usd -or $u.yahoo_local -eq 'GGAL.BA') { '5y' } elseif ($u.tipo -eq 'ARG') { '2y' } else { '1y' }; [void]$todo.Add(@($u.yahoo_local, $rg)) }
 }
 foreach ($b in $BENCH) { [void]$todo.Add(@($b, '5y')) }
 $seen = @{}; $k = 0; $fail = @()

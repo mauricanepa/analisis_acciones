@@ -28,6 +28,11 @@ tr[data-sim]{cursor:pointer} tr[data-sim]:hover td{background:var(--wash)}
 .prof .cnt{font-size:12px;color:var(--ink2);font-weight:500;border:1px solid var(--border);border-radius:99px;padding:0 7px;margin-left:4px}
 .mini td{border-bottom:1px solid var(--grid)} .rk{color:var(--ink2);width:20px}
 .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.seg{display:inline-flex;gap:0} .seg button{font:inherit;padding:5px 12px;border:1px solid var(--border);background:var(--surface);color:var(--ink2);cursor:pointer;margin-left:-1px} .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0} .seg button:last-child{border-radius:0 8px 8px 0} .seg button:only-child{border-radius:8px} .seg button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+.btn{font:inherit;font-size:12.5px;padding:4px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink);cursor:pointer}
+h4{font-size:12px;margin:2px 0 6px;color:var(--ink2);font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.chartbox{position:relative} #taTip{position:absolute;display:none;pointer-events:none;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 9px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.25);min-width:180px;z-index:5}
+#taTip .d{font-weight:650;margin-bottom:3px} #taTip .r{display:flex;justify-content:space-between;gap:12px;color:var(--ink2)} #taTip .r b{color:var(--ink);font-weight:600}
 #opSeg button,#ewSeg button{font:inherit;padding:5px 12px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink2);cursor:pointer} #ewSeg button[aria-pressed=true]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
 input,select{font:inherit;padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--ink)}
 .scroll{max-height:620px;overflow:auto} #rank th{position:sticky;top:0;background:var(--surface);cursor:pointer} #rank th.sorted{color:var(--ink)}
@@ -52,6 +57,7 @@ ol li,ul li{margin:3px 0}
 
   <h2>Oportunidades detectadas</h2>
   <p class="note">Ocho filtros con lógicas distintas: seis para comprar y dos (en rojo) para vender en corto. Tocá un activo para ver su análisis completo. El puntaje (0–100) combina 9 factores con estos pesos relativos: momentum 20, tendencia 15, valor 15, calidad 15, crecimiento 10, análogos históricos 10, retorno/riesgo 10, Monte Carlo 5 y ondas de Elliott 10, solo si su validación histórica muestra ventaja (si no, 0).</p>
+  <p class="note">¿Qué combinación de indicadores funcionó de verdad? Ver la <a href="backtest.html" class="hl">simulación de carteras</a>.</p>
   <div class="grid3" id="profiles"></div>
   <div class="card" style="margin-top:14px"><h3>¿Sirve la señal de Elliott? Validación histórica</h3><div id="ewBT"><p class="note">Calculando…</p></div></div>
 
@@ -61,7 +67,21 @@ ol li,ul li{margin:3px 0}
       <div class="card" id="dHead"></div>
       <div class="card"><h3>Monte Carlo · 2.000 escenarios a 60 ruedas</h3><svg id="cMC"></svg><div class="legend">Bandas: 50% y 90% de los escenarios · línea punteada: mediana</div></div>
     </div>
-    <div class="card" style="margin-top:14px"><h3>Precio en US$ · 2 años (escala logarítmica)</h3><div class="legend"><i style="background:var(--ink)"></i>Precio<i style="background:var(--s2)"></i>SMA 50<i style="background:var(--s7)"></i>SMA 200<i style="background:var(--s1);height:8px;opacity:.3"></i>Área de valor (70% del volumen)<i style="border-top:2px dashed var(--s1);height:0"></i>POC / VWAP anclados</div><svg id="cPrice"></svg></div>
+    <div class="card" style="margin-top:14px" id="taCard"><h3>Análisis técnico <span id="taBadge"></span></h3>
+      <div class="filters"><div class="seg" id="taMkt"></div><div class="seg" id="taTF"><button data-tf="D" aria-pressed="true">Diario</button><button data-tf="W" aria-pressed="false">Semanal</button></div><div class="seg" id="taRng"></div>
+        <label class="note" style="cursor:pointer"><input type="checkbox" id="taEW" style="vertical-align:-2px"> Conteo de Elliott</label></div>
+      <div class="legend"><span><i style="background:var(--up);height:8px;width:8px"></i>Vela alcista<i style="background:var(--down);height:8px;width:8px"></i>Vela bajista<i style="background:var(--s1)"></i>SMA 20<i style="background:var(--s2)"></i>SMA 50<i style="background:var(--s7)"></i>SMA 200</span>
+        <span id="legLev"><i style="border-top:2px dashed var(--upText);height:0"></i>Soporte<i style="border-top:2px dashed var(--downText);height:0"></i>Resistencia (punteado fino: media móvil)</span>
+        <span id="legEWta" style="display:none"><i style="background:var(--ink)"></i>Conteo de Elliott<i style="border-top:2px dashed var(--s1);height:0"></i>Objetivo<i style="border-top:2px dashed var(--ink2);height:0"></i>✕ Invalidación</span></div>
+      <div class="chartbox"><svg id="cTA" role="img" aria-label="Gráfico de velas con medias móviles, RSI y MACD"></svg><div id="taTip"></div></div>
+      <p class="note" style="margin:4px 0 0">Abajo: RSI 14 (líneas en 30 y 70) y MACD 12/26/9 (MACD azul, señal naranja, histograma en barras). Pasá el mouse por el gráfico para ver cada vela.</p>
+      <p class="note" id="taNote" style="margin:4px 0 0"></p>
+      <div class="grid2" style="margin-top:12px">
+        <div><h4>Resumen</h4><ul id="taSum" style="margin:0;padding-left:18px"></ul><h4 style="margin-top:14px">Estructura de la tendencia</h4><div id="taStr"></div></div>
+        <div><h4>Niveles clave</h4><div id="taLev"></div></div>
+        <div><h4>Indicadores</h4><div id="taInd"></div></div>
+        <div><h4>Qué confirmaría cada escenario</h4><div id="taEsc"></div></div>
+      </div></div>
     <div class="grid2" style="margin-top:14px">
       <div class="card"><h3>1 · Riesgo y volatilidad</h3><div id="pRisk"></div></div>
       <div class="card"><h3>2 · Estadística de retornos</h3><div id="pStats"></div>
@@ -113,6 +133,7 @@ ol li,ul li{margin:3px 0}
   <h2>Metodología</h2>
   <div class="card">
     <ol>
+      <li><b>Análisis técnico</b> (en US$ y, si cotiza en BYMA, en pesos): velas diarias (hasta 5 años) o semanales con SMA 20/50/200, RSI de Wilder (14), MACD (12, 26, 9), Bollinger (20, 2σ), ATR (14) y estocástico %K (14). Soportes y resistencias: giros del precio de los últimos 2 años en diario, o de todo el historial en semanal, con un umbral de reversión de unas 2,5 veces el ATR. Se agrupan los que están a menos de 0,6 ATR y se suman las SMA 50 y 200. La estructura de la tendencia compara los últimos máximos y mínimos con un umbral algo mayor (unas 3 veces el ATR). Los escenarios toman el soporte y la resistencia más cercanos como niveles de confirmación.</li>
       <li><b>Riesgo:</b> volatilidad histórica (20, 60 y 252 ruedas) y su percentil, GARCH(1,1) por máxima verosimilitud con pronóstico a 20 ruedas, drawdown máximo, drawdown actual y su duración, y VaR/CVaR históricos al 95% a 1 día y a 1 semana.</li>
       <li><b>Estadística:</b> asimetría y curtosis, frecuencia de movimientos de más de 3σ, estacionalidad mensual (5 años), exponente de Hurst (R/S), autocorrelaciones y modelo oculto de Markov de 2 estados sobre retornos semanales (Baum-Welch).</li>
       <li><b>Relativo:</b> beta y correlación contra el S&amp;P 500 (SPY), emergentes (EEM), Argentina (ARGT, como proxy del riesgo argentino) y petróleo (WTI, solo para energía). Pares cointegrados del mismo sector y CCL implícito de cada CEDEAR.</li>
@@ -120,7 +141,7 @@ ol li,ul li{margin:3px 0}
       <li><b>Monte Carlo:</b> bootstrap por bloques de 5 días sobre los retornos de 2 años, 2.000 escenarios a 60 ruedas, con probabilidad de tocar niveles clave.</li>
       <li><b>Volumen:</b> perfil de volumen de 1 año (POC y área de valor), VWAP anclado desde el máximo y desde el mínimo de 52 semanas, Chaikin Money Flow y divergencias del OBV.</li>
       <li><b>Fundamentales</b> (Yahoo Finance, subyacente en EE.UU.): P/E, EV/EBITDA, P/VL, rendimiento del flujo libre, ROE, márgenes, deuda, crecimiento y precio objetivo de analistas. Cada uno se convierte en percentil dentro del universo.</li>
-      <li><b>Ondas de Elliott:</b> el mismo motor que los reportes de GGAL e YPF, aplicado a cada activo en diario (aritmético, umbrales de zigzag de 10 a 45%) y en semanal (logarítmico, 15 a 100%). Prueba impulsos, correcciones A-B-C y sus combinaciones, descarta los conteos que rompen una regla y puntúa los válidos según Fibonacci. Cada conteo da un sesgo según la onda en curso y su avance: onda 3 con recorrido es muy alcista, una corrección 2 o 4 en zona de compra es alcista, una A-B-C en curso es bajista. La señal combina los 6 mejores conteos de cada marco ponderados por puntaje (diario 60%, semanal 40%) y se multiplica por la confianza, que mide la calidad del mejor conteo y el acuerdo entre conteos. Va de −1 a +1. La validación histórica recalcula la señal en fechas pasadas usando solo los datos disponibles hasta cada fecha.</li>
+      <li><b>Ondas de Elliott:</b> se aplica a cada activo en diario (aritmético, umbrales de zigzag de 10 a 45%) y en semanal (logarítmico, 15 a 100%). Prueba impulsos, correcciones A-B-C y sus combinaciones, descarta los conteos que rompen una regla y puntúa los válidos según Fibonacci. Cada conteo da un sesgo según la onda en curso y su avance: onda 3 con recorrido es muy alcista, una corrección 2 o 4 en zona de compra es alcista, una A-B-C en curso es bajista. La señal combina los 6 mejores conteos de cada marco ponderados por puntaje (diario 60%, semanal 40%) y se multiplica por la confianza, que mide la calidad del mejor conteo y el acuerdo entre conteos. Va de −1 a +1. La validación histórica recalcula la señal en fechas pasadas usando solo los datos disponibles hasta cada fecha.</li>
       <li><b>Short (venta en corto):</b> puntaje short de 0 a 100 que suma momentum débil, tendencia bajista, análogos históricos negativos, régimen de Markov bajista, Monte Carlo, valuación cara, baja calidad y viento macro en contra. Dos filtros: tendencia bajista que sigue (sin vender en sobreventa) y agotamiento en techo. En BYMA el short se hace con caución tomadora de títulos (préstamo de acciones o CEDEARs), con su costo y disponibilidad.</li>
       <li><b>Opciones:</b> cadenas de Yahoo (EE.UU.) y de BYMA. Volatilidad implícita propia (Black-76 sobre el forward por paridad put-call), movimiento implícito, rango 1σ, sesgo, put/call por volumen e interés abierto, max pain, paredes de calls y puts y actividad inusual.</li>
       <li><b>Macro EE.UU.:</b> estadísticas del BLS (IPC, IPC núcleo, desempleo y regla de Sahm, nóminas, salarios, PPI, JOLTS), camino de tasas implícito en los futuros de Fed Funds, curva del Tesoro y DXY. La sensibilidad de cada activo al dólar y a la tasa a 10 años sale de una regresión semanal de 3 años que controla por el S&amp;P 500.</li>
@@ -131,6 +152,7 @@ ol li,ul li{margin:3px 0}
 </div>
 <script src="datos/datos.js"></script>
 <script src="elliott.js"></script>
+<script src="tecnico.js"></script>
 <script src="opciones.js"></script>
 <script src="macro.js"></script>
 <script src="motor_quant.js"></script>

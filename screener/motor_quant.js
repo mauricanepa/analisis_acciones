@@ -36,7 +36,7 @@ function invert(M) { const n = M.length, A = M.map((r, i) => [...r, ...Array.fro
   return A.map(r => r.slice(n)); }
 
 // ---------- series ----------
-function raw(sym) { const s = D.series[sym]; return s ? { t: s.t, c: s.c, h: s.h, l: s.l, v: s.v, cur: s.cur } : null; }
+function raw(sym) { const s = D.series[sym]; return s ? { t: s.t, o: s.o, c: s.c, h: s.h, l: s.l, v: s.v, cur: s.cur } : null; }
 function alignIdx(a, b) { const m = new Map(); a.t.forEach((d, i) => m.set(d, i)); const ia = [], ib = []; b.t.forEach((d, j) => { const i = m.get(d); if (i != null) { ia.push(i); ib.push(j); } }); return [ia, ib]; }
 function sub(s, idx) { return { t: idx.map(i => s.t[i]), c: idx.map(i => s.c[i]), h: idx.map(i => s.h[i]), l: idx.map(i => s.l[i]), v: idx.map(i => s.v[i]), cur: s.cur }; }
 // CCL de referencia: GGAL local × 10 / ADR
@@ -44,7 +44,7 @@ const CCL = new Map();
 { const g = raw('GGAL'), gl = raw('GGAL.BA'); if (g && gl) { const [ia, ib] = alignIdx(g, gl); ia.forEach((i, k) => CCL.set(g.t[i], gl.c[ib[k]] * 10 / g.c[i])); } }
 const cclDays = [...CCL.keys()].sort((a, b) => a - b);
 const cclLast = CCL.get(cclDays.at(-1));
-function toUSD(loc) { const idx = [], o = { t: [], c: [], h: [], l: [], v: [], cur: 'USD*' }; loc.t.forEach((d, i) => { const k = CCL.get(d); if (k) { o.t.push(d); o.c.push(loc.c[i] / k); o.h.push(loc.h[i] / k); o.l.push(loc.l[i] / k); o.v.push(loc.v[i]); } }); return o; }
+function toUSD(loc) { const idx = [], o = { t: [], o: loc.o ? [] : null, c: [], h: [], l: [], v: [], cur: 'USD*' }; loc.t.forEach((d, i) => { const k = CCL.get(d); if (k) { o.t.push(d); if (o.o) o.o.push(loc.o[i] != null ? loc.o[i] / k : null); o.c.push(loc.c[i] / k); o.h.push(loc.h[i] / k); o.l.push(loc.l[i] / k); o.v.push(loc.v[i]); } }); return o; }
 
 // ---------- 1. riesgo ----------
 function annVol(r, n) { const x = r.slice(-n); return std(x) * Math.sqrt(252); }

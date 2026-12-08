@@ -63,6 +63,7 @@ ol li,ul li{margin:3px 0}
     <li><b>Precios en dólares</b> del subyacente (para las argentinas sin ADR, en pesos divididos por el CCL).</li>
     <li><b>Primero cada indicador solo y de a pares</b> con parámetros fijos de antemano. Después, los 12 mejores de la primera mitad del período se cruzan con universo, cantidad de activos, frecuencia de rebalanceo, filtros de tendencia, ponderación y stop.</li>
     <li><b>Contexto macro, liquidez y flujos (etapa 3):</b> tasa a 10 años y curva, inflación (IPC del BLS, desde su fecha de publicación), dólar (DXY), petróleo, oro, liquidez neta en dólares (bonos de la Fed menos cuenta del Tesoro y repos inversos, Fed de Nueva York y Tesoro de EE.UU.), crédito (HYG/IEF), acciones contra bonos (SPY/TLT), emergentes contra EE.UU. (EEM/SPY), Bitcoin y VIX. Se usan de dos formas: como <b>regímenes</b> que deciden si estar invertido o en liquidez, y como <b>factores por activo</b> (viento macro, sensibilidad a la liquidez, flujo hacia su sector o país y flujo de volumen).</li>
+    <li><b>Reglas de riesgo (etapa 4):</b> salen de mirar los tramos que terminaron en pérdida (carteras concentradas en un país o sector y compras de activos que venían cayendo fuerte o con la tasa en suba). Se prueban un tope de 2 activos por sector y 2 argentinos, no comprar lo que cayó más de 10% en el último mes o lo que está debajo de su SMA 50, e invertir solo con la tasa a 10 años en baja, solas y combinadas, sobre todas las estrategias de la etapa 1. Se adoptan solo si mejoran a la mayoría en las dos mitades y también a la estrategia elegida.</li>
     <li><b>Dos mitades:</b> con la primera se elige y con la segunda se comprueba. Además, un <b>walk-forward</b> cada 6 meses elige la mejor estrategia con lo que se sabía hasta ese día y la usa los 6 meses siguientes.</li>
     <li><b>Lo que la simulación no captura:</b> el universo son los activos que existen hoy (los que dejaron de cotizar no están, y eso mejora los números del pasado); los fundamentales no se usan porque no hay datos de cada fecha; no hay deslizamiento en la ejecución ni límites de liquidez; y en BYMA el corto depende de conseguir los papeles.</li>
   </ul></div>
@@ -89,6 +90,8 @@ ol li,ul li{margin:3px 0}
     <h4 style="margin-top:14px">Factores macro y de flujo por activo (10 activos, rebalanceo mensual)</h4><div id="newF"></div></div>
   <h2>Filtros de régimen sobre las estrategias</h2>
   <div class="card" id="gates"></div>
+  <h2>Etapa 4: reglas de riesgo</h2>
+  <div class="card" id="rules"></div>
   <h2>Estrategia elegida</h2>
   <div class="card">
     <div class="legend"><i style="background:var(--s1);height:3px"></i>Estrategia elegida<i style="background:var(--s2)"></i>Walk-forward<i style="background:var(--ink2)"></i>Universo, mismo peso<i style="background:var(--s7)"></i>S&amp;P 500<i style="background:var(--upText)"></i>Argentina (ARGT)</div>

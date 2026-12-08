@@ -89,6 +89,9 @@ let S0 = 260; while (S0 < T - 300 && A.filter((_, a) => FA[a] <= S0 - 252).lengt
 const E = T - 1, L = E - S0 + 1, MID = S0 + Math.floor(L / 2);
 const GD = []; for (let d = S0; d <= E; d += 5) GD.push(d); const KE = GD.length; const GDE = GD.concat([E]);
 const U = { all: [...Array(nA).keys()], ARG: A.map((a, i) => a.tipo === 'ARG' ? i : -1).filter(i => i >= 0), CED: A.map((a, i) => a.tipo !== 'ARG' ? i : -1).filter(i => i >= 0) };
+// sector normalizado para el tope por sector (bancos y financieras juntos)
+const SECN = { 'Bancos': 'Financiero', 'Consumo/Tecnología': 'Tecnología', 'Agro/Inmobiliario': 'Inmobiliario', 'Telecom': 'Comunicación' };
+const SEC = A.map(a => SECN[a.sector] || a.sector || '—'), ISARG = A.map(a => a.tipo === 'ARG');
 const UNAME = { all: 'Todos', ARG: 'Solo argentinas', CED: 'Solo CEDEARs y ETFs' };
 
 // ---------- indicadores y osciladores en cada fecha de rebalanceo ----------
@@ -119,6 +122,7 @@ const FACT = [
 const FI = Object.fromEntries(FACT.map((f, i) => [f.id, i])), NF = FACT.length;
 const P = FACT.map(() => GDE.map(() => new Float32Array(nA).fill(NaN)));   // percentil 0..1 en cada fecha
 const S200 = GDE.map(() => new Float64Array(nA).fill(NaN)), VOL = GDE.map(() => new Float64Array(nA).fill(NaN));
+const M1 = GDE.map(() => new Float64Array(nA).fill(NaN)), S50v = GDE.map(() => new Float64Array(nA).fill(NaN));   // retorno del último mes y SMA 50 (reglas de riesgo)
 function emaArr(c, f, p) { const o = new Float64Array(T).fill(NaN), m = 2 / (p + 1); for (let d = f; d < T; d++) o[d] = d === f ? c[d] : c[d] * m + o[d - 1] * (1 - m); return o; }
 for (let a = 0; a < nA; a++) {
   const c = C[a], f = FA[a];
@@ -135,7 +139,7 @@ for (let a = 0; a < nA; a++) {
     let m60 = 0, v60 = 0, m126 = 0, v126 = 0; for (let j = d - 59; j <= d; j++) m60 += Math.log(c[j] / c[j - 1]); m60 /= 60; for (let j = d - 59; j <= d; j++) v60 += (Math.log(c[j] / c[j - 1]) - m60) ** 2;
     for (let j = d - 125; j <= d; j++) m126 += Math.log(c[j] / c[j - 1]); m126 /= 126; for (let j = d - 125; j <= d; j++) v126 += (Math.log(c[j] / c[j - 1]) - m126) ** 2;
     const sma200 = s200 / 200, sma50 = s50 / 50, m20 = s20 / 20, sd20 = Math.sqrt(Math.max(0, q20 / 20 - m20 * m20)), vol60 = Math.sqrt(v60 / 59 * 252), sd126 = Math.sqrt(v126 / 125);
-    S200[k][a] = sma200; VOL[k][a] = vol60;
+    S200[k][a] = sma200; VOL[k][a] = vol60; M1[k][a] = x / c[d - 21] - 1; S50v[k][a] = sma50;
     const V = { mom12: c[d - 21] / c[d - 252] - 1, mom6: x / c[d - 126] - 1, mom3: x / c[d - 63] - 1, sharpe6: sd126 > 0 ? m126 / sd126 : NaN, rev1: -(x / c[d - 21] - 1),
       tr200: x / sma200 - 1, tr50: x / sma50 - 1, cross: sma50 / sma200 - 1, hi52: x / mx252, dd52: -x / mx252, brk55: x / mx55 - 1,
       rsiHi: rsi[d], rsiLo: -rsi[d], macd: (macd[d] - sig[d]) / x, stoLo: hi14 > lo14 ? -(x - lo14) / (hi14 - lo14) : NaN, bbLo: sd20 > 0 ? -(x - (m20 - 2 * sd20)) / (4 * sd20) : NaN, lowvol: -vol60 };
@@ -162,11 +166,19 @@ for (let a = 0; a < nA; a++) {
 for (let f = 0; f < NF; f++) for (let k = 0; k <= KE; k++) { const v = P[f][k], idx = []; for (let a = 0; a < nA; a++) if (v[a] === v[a]) idx.push(a);
   if (idx.length < 10) { v.fill(NaN); continue; } idx.sort((x, y) => v[x] - v[y]); const n1 = idx.length - 1, out = new Float32Array(nA).fill(NaN); idx.forEach((a, r) => out[a] = r / n1); P[f][k] = out; }
 
+// ---------- reglas de riesgo ----------
+// knife 1: no comprar lo que cayó más de 10% en el último mes; knife 2: no comprar lo que está debajo de su SMA 50
+const knifeOut = (knife, k, a, d) => (knife === 1 && M1[k][a] < -0.10) || (knife === 2 && !(C[a][d] >= S50v[k][a]));
+// tope: como máximo cap activos del mismo sector y cap argentinos (salvo que el universo sea solo argentinas)
+function selTop(cand, N, cap, univ) { if (!cap) return cand.slice(0, N); const out = [], ns = new Map(); let na = 0;
+  for (const x of cand) { if (out.length >= N) break; const a = x[0], sc = SEC[a], c0 = ns.get(sc) || 0; if (c0 >= cap) continue; if (univ !== 'ARG' && ISARG[a] && na >= cap) continue;
+    out.push(x); ns.set(sc, c0 + 1); if (ISARG[a]) na++; } return out; }
+
 // ---------- simulación ----------
 // dir +1 compra, −1 venta en corto. costo por lado sobre el monto operado; el efectivo rinde la tasa de letras de EE.UU. (^IRX);
 // en corto se paga además un costo anual por el préstamo de los papeles (borrow).
 function sim(cfg, log) {
-  const { fs, univ, N, reb, filt = 0, wt = 'eq', stop = 0, cost = 0.006, dir = 1, borrow = 0.04, full = false, gate = null } = cfg;
+  const { fs, univ, N, reb, filt = 0, wt = 'eq', stop = 0, cost = 0.006, dir = 1, borrow = 0.04, full = false, gate = null, cap = 0, knife = 0 } = cfg;
   const ret = new Float32Array(L), n = new Float64Array(nA), entry = new Float64Array(nA), reg = univ === 'ARG' ? REG.argt : REG.spy, logs = log ? [] : null;
   let Eq = 1, held = [], trades = 0, turn = 0, costPaid = 0;
   for (let d = S0; d <= E; d++) {
@@ -183,8 +195,9 @@ function sim(cfg, log) {
       if (!regOff) for (const a of U[univ]) { let s = 0, ok = true; for (const f of fs) { const v = P[f][k][a]; if (v !== v) { ok = false; break; } s += v; }
         if (!ok || (fs.length === 0 && !(d - 252 >= FA[a]))) continue;
         if ((filt & 1) && !(dir > 0 ? C[a][d] > S200[k][a] : C[a][d] < S200[k][a])) continue;
+        if (dir > 0 && knifeOut(knife, k, a, d)) continue;
         cand.push([a, dir > 0 ? s : -s]); }
-      cand.sort((x, y) => y[1] - x[1]); const pick = cand.slice(0, N), w = new Map(), den = full ? pick.length : N;
+      cand.sort((x, y) => y[1] - x[1]); const pick = selTop(cand, N, cap, univ), w = new Map(), den = full ? pick.length : N;
       if (pick.length) { if (wt === 'iv') { let sw = 0; for (const [a] of pick) sw += 1 / Math.max(0.05, VOL[k][a]); for (const [a] of pick) w.set(a, 1 / Math.max(0.05, VOL[k][a]) / sw * pick.length / den); } else for (const [a] of pick) w.set(a, 1 / den); }
       let tc = 0; const nh = [];
       for (const a of held) if (!w.has(a)) { tc += n[a]; trades++; n[a] = 0; }
@@ -292,13 +305,39 @@ for (let r1 = 0; r1 < REGS.length; r1++) { for (let r2 = r1 + 1; r2 < REGS.lengt
 for (const g of st3) { g.dIS = g.is.sharpe - g.b.base.is.sharpe; g.dOOS = g.oos.sharpe - g.b.base.oos.sharpe; g.rob = Math.min(g.dIS, g.dOOS); }
 // la estrategia final adopta un filtro solo si mejora en las dos mitades
 let gatePick = null; for (const g of st3) if (g.b === GB[1] && g.gate.length === 1 && g.rob > 0.15 && g.full.mdd > -0.45 && (!gatePick || g.rob > gatePick.rob)) gatePick = g;
-const FINAL = gatePick ? { ...pick, gate: gatePick.gate } : pick;
+const pickBase = gatePick ? { ...pick, gate: gatePick.gate } : pick;
+
+// ---------- etapa 4: reglas de riesgo (tope por sector y país, no comprar caídas fuertes, filtro de tasa) ----------
+const rateR = REGS.findIndex(R => R.id === 'rate');
+const RV = []; for (const cap of [0, 2]) for (const knife of [0, 1, 2]) for (const rg of [false, true]) if (cap || knife || rg) RV.push({ cap, knife, rg });
+const rvName = v => [v.cap ? `máx. ${v.cap} por sector y ${v.cap} argentinas` : '', v.knife === 1 ? 'no comprar si cayó más de 10% en el mes' : v.knife === 2 ? 'no comprar debajo de su SMA 50' : '', v.rg ? 'invertir solo con la tasa a 10 años en baja' : ''].filter(Boolean).join(' + ');
+const withRV = (cfg, v) => ({ ...cfg, cap: v.cap, knife: v.knife, gate: v.rg ? [...(cfg.gate || []).filter(g => g[0] !== rateR), [rateR, true]] : cfg.gate });
+const st4 = RV.map(v => ({ v, d: [] }));
+for (let i = 0; i < st1.length; i++) { const s = st1[i];
+  for (const R of st4) { const r = sim(withRV({ ...BASE, fs: s.fs }, R.v)).ret; R.d.push({ ret: r, is: met(r, S0, MID - 1), oos: met(r, MID, E), full: met(r) }); }
+  if (i % 4 === 0) { prog('Etapa 4: reglas de riesgo en todas las estrategias', i / st1.length); await tick(); } }
+const pbBase = m3(sim(pickBase).ret);
+for (const R of st4) { let both = 0, sIS = 0, sOOS = 0, sDD = 0; R.d.forEach((x, j) => { const b = st1[j], dI = x.is.sharpe - b.is.sharpe, dO = x.oos.sharpe - b.oos.sharpe; if (dI > 0 && dO > 0) both++; sIS += dI; sOOS += dO; sDD += x.full.mdd - b.full.mdd; });
+  const n = R.d.length; Object.assign(R, { both: both / n, dIS: sIS / n, dOOS: sOOS / n, dDD: sDD / n }); R.general = R.both > 0.5 && R.dIS > 0 && R.dOOS > 0;
+  R.pb = m3(sim(withRV(pickBase, R.v)).ret); R.pdIS = R.pb.is.sharpe - pbBase.is.sharpe; R.pdOOS = R.pb.oos.sharpe - pbBase.oos.sharpe; R.prob = Math.min(R.pdIS, R.pdOOS);
+  R.wf = new Float32Array(L); for (let w = WF0; w <= E; w += 120) { let best = null, bs = -Infinity; for (const x of R.d) { const m = met(x.ret, S0, w - 1).sharpe; if (m > bs) { bs = m; best = x; } } for (let d = w; d < Math.min(E + 1, w + 120); d++) R.wf[d - S0] = best.ret[d - S0]; }
+  R.wfm = met(R.wf, WF0, E); }
+// se adopta solo si mejora a la mayoría de las estrategias en las dos mitades y también a la elegida (más de 0,10 de Sharpe en cada mitad)
+let rvPick = null; for (const R of st4) if (R.general && R.prob > 0.10 && R.pb.full.mdd > -0.45 && (!rvPick || R.prob > rvPick.prob)) rvPick = R;
+const rvBestG = st4.slice().sort((x, y) => (y.both - x.both) || (y.dOOS - x.dOOS))[0];
+const FINAL = rvPick ? withRV(pickBase, rvPick.v) : pickBase;
 const PR = sim(FINAL, true), pm = met(PR.ret);
+// tramos negativos de la estrategia sin reglas, comparados con la misma estrategia con la regla adoptada (o la más general)
+// (también el tope por sector y país solo, que es el que apunta a las carteras concentradas)
+const rvCmp = rvPick || rvBestG, rvCap = st4.find(R => R.v.cap && !R.v.knife && !R.v.rg);
+const CMP = [rvCmp, ...(rvCap && rvCap !== rvCmp ? [rvCap] : [])].map(R => { const s = sim(withRV(pickBase, R.v), true); return { R, logs: s.logs, ret: s.ret }; });
+const PB0 = sim(pickBase, true), LB = PB0.logs, rB = PB0.ret;
+const tramos = LB.map((x, i) => { const d1 = i + 1 < LB.length ? LB[i + 1].d : E, d0 = Math.min(x.d + 1, d1); return { d: x.d, d1, b: x, tb: met(rB, d0, d1).tot, te: met(BM.ew, d0, d1).tot, alt: CMP.map(c => ({ lg: c.logs[i], tot: met(c.ret, d0, d1).tot })) }; }).filter(t => t.d1 > t.d);
 
 // ---------- render ----------
 prog(`Listo en ${nf((Date.now() - t0) / 1000, 0)} segundos`);
 const yrsTxt = `${fdate(MT[S0])} al ${fdate(MT[E])} (${nf(years(S0, E), 1)} años)`;
-$('meta').innerHTML = `${nA} activos · período simulado ${yrsTxt} · elección (dentro de muestra) hasta el ${fdate(MT[MID - 1])}, comprobación (fuera de muestra) desde el ${fdate(MT[MID])} · ${(st1.length * 2 + st2.length + st2s.length + 1).toLocaleString('es-AR')} simulaciones`;
+$('meta').innerHTML = `${nA} activos · período simulado ${yrsTxt} · elección (dentro de muestra) hasta el ${fdate(MT[MID - 1])}, comprobación (fuera de muestra) desde el ${fdate(MT[MID])} · ${(st1.length * (2 + RV.length) + st2.length + st2s.length + st3.length + 1).toLocaleString('es-AR')} simulaciones`;
 const rowM = (m, extra = '') => `<td class="n ${cls(m.cagr)}">${pc(m.cagr)}</td><td class="n">${nf(m.sharpe, 2)}</td><td class="n neg">${pc(m.mdd, 0)}</td>${extra}`;
 const benchRow = (k, r) => { const a = met(r), b = met(r, S0, MID - 1), c = met(r, MID, E); return `<tr><td>${BMN[k]}</td>${rowM(a)}<td class="n ${cls(b.cagr)}">${pc(b.cagr)}</td><td class="n ${cls(c.cagr)}">${pc(c.cagr)}</td></tr>`; };
 $('bench').innerHTML = `<table><tr><th>Referencia</th><th class="n">Anual</th><th class="n">Sharpe</th><th class="n">Caída máx.</th><th class="n">Anual 1.ª mitad</th><th class="n">Anual 2.ª mitad</th></tr>${Object.entries(BM).filter(([, r]) => r).map(([k, r]) => benchRow(k, r)).join('')}</table>`;
@@ -326,7 +365,7 @@ $('params').innerHTML = `<table><tr><th>Parámetro</th><th colspan="4">Sharpe pr
   ${eff('filt', [[0, 'Sin filtro'], [1, 'Activo sobre SMA 200'], [2, 'Mercado sobre SMA 200'], [3, 'Los dos']], 'Filtro de tendencia')}
   ${eff('wt', [['eq', 'Mismo peso'], ['iv', 'Inversa a la volatilidad']], 'Ponderación')}
   ${eff('stop', [[0, 'Sin stop'], [0.15, 'Stop −15%']], 'Stop')}</table>`;
-const cfgTxt = g => `${specName(g.fs)} · ${UNAME[g.univ]} · ${g.N} activos · cada ${g.reb} ruedas · ${['sin filtro', 'activo > SMA 200', 'mercado > SMA 200', 'activo y mercado > SMA 200'][g.filt]} · ${g.wt === 'iv' ? 'peso inverso a volatilidad' : 'mismo peso'}${g.stop ? ' · stop −15%' : ''}${g.gate ? ' · ' + gateTxt(g.gate) : ''}`;
+const cfgTxt = g => `${specName(g.fs)} · ${UNAME[g.univ]} · ${g.N} activos · cada ${g.reb} ruedas · ${['sin filtro', 'activo > SMA 200', 'mercado > SMA 200', 'activo y mercado > SMA 200'][g.filt]} · ${g.wt === 'iv' ? 'peso inverso a volatilidad' : 'mismo peso'}${g.stop ? ' · stop −15%' : ''}${g.cap || g.knife ? ' · ' + rvName({ cap: g.cap, knife: g.knife }) : ''}${g.gate ? ' · ' + gateTxt(g.gate) : ''}`;
 const gateTxt = gt0 => 'invertida solo si ' + gt0.map(([r, pol]) => (pol ? REGS[r].on : REGS[r].off).replace(/^[A-ZÁÉÍÓÚ](?=[a-záéíóúñ])/, ch => ch.toLowerCase())).join(' y ');
 const r2 = g => `<tr${g === pick ? ' style="background:var(--wash)"' : ''}><td>${g === pick ? '▶ ' : ''}${cfgTxt(g)}</td><td class="n">${nf(g.is.sharpe, 2)}</td><td class="n ${cls(g.oos.sharpe)}">${nf(g.oos.sharpe, 2)}</td><td class="n ${cls(g.oos.cagr)}">${pc(g.oos.cagr)}</td><td class="n ${cls(g.full.cagr)}">${pc(g.full.cagr)}</td><td class="n neg">${pc(g.full.mdd, 0)}</td></tr>`;
 const top2 = st2.slice().sort((a, b) => b.is.sharpe - a.is.sharpe);
@@ -365,6 +404,22 @@ $('gates').innerHTML = GB.map(b => { const gs = st3.filter(g => g.b === b && g.g
   + `<h4 style="margin-top:12px">Universo con mismo peso, con dos regímenes a la vez: los 6 más estables</h4><table><tr><th>Invertida solo si…</th><th class="n">Sharpe 1.ª mitad</th><th class="n">Sharpe 2.ª mitad</th><th class="n">Anual total</th><th class="n">Caída máx.</th></tr>${st3.filter(g => g.gate.length === 2).sort((x, y) => y.rob - x.rob).slice(0, 6).map(gRow).join('')}</table>
   <p class="note">Cada filtro deja la cartera en liquidez (rindiendo la tasa de las letras) mientras el régimen está en contra; se revisa en cada rebalanceo. Entre paréntesis, la diferencia contra la misma estrategia sin filtro.</p>`;
 const newF = ['wind', 'liqW', 'secFlow', 'volFlow'].map(id => singles.find(s => s.fs[0] === FI[id])).filter(Boolean);
+// etapa 4: reglas de riesgo
+{ const ds = x => `<span class="${cls(x)}">${x >= 0 ? '+' : ''}${nf(x, 2)}</span>`, rows = st4.slice().sort((x, y) => (y.both - x.both) || (y.dOOS - x.dOOS));
+  const negB = tramos.filter(t => t.tb < 0), avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : NaN;
+  const worst = tramos.slice().sort((x, y) => x.tb - y.tb).slice(0, 12).sort((x, y) => x.d - y.d);
+  const chips = (lg, d1) => lg && lg.pos.length ? lg.pos.map(([a]) => { const rr = C[a][d1] / C[a][lg.d] - 1; return `<span class="chip" title="${A[a].sector}">${A[a].sim} <span class="${cls(rr)}">${pc(rr, 0)}</span></span>`; }).join('') : '<span class="note">liquidez</span>';
+  $('rules').innerHTML = `<p>Cada regla se aplicó a las ${st1.length} estrategias de la etapa 1 (10 activos, rebalanceo mensual) y a la estrategia elegida en la etapa 2${gatePick ? ' con su filtro de régimen' : ''}. Se cuenta en cuántas mejoró el Sharpe <b>en las dos mitades a la vez</b>.</p>
+  <div class="scroll"><table><tr><th>Regla</th><th class="n">Mejora en las dos mitades</th><th class="n">Δ Sharpe 1.ª mitad</th><th class="n">Δ Sharpe 2.ª mitad</th><th class="n">Δ caída máx.</th><th class="n">Walk-forward anual</th><th class="n">Elegida: Sharpe 1.ª → 2.ª mitad</th></tr>
+  <tr class="note"><td>Sin reglas</td><td></td><td></td><td></td><td></td><td class="n">${pc(wfm.cagr)}</td><td class="n">${nf(pbBase.is.sharpe, 2)} · ${nf(pbBase.oos.sharpe, 2)}</td></tr>
+  ${rows.map(R => `<tr${R === rvPick ? ' style="background:var(--wash)"' : ''}><td>${rvName(R.v)}${R.general ? ' <span class="pos">✓</span>' : ''}</td><td class="n">${pp(R.both)}</td><td class="n">${ds(R.dIS)}</td><td class="n">${ds(R.dOOS)}</td><td class="n ${cls(R.dDD)}">${R.dDD >= 0 ? '+' : ''}${nf(R.dDD * 100, 1)} pp</td><td class="n ${cls(R.wfm.cagr - wfm.cagr)}">${pc(R.wfm.cagr)}</td><td class="n">${nf(R.pb.is.sharpe, 2)} · ${nf(R.pb.oos.sharpe, 2)}</td></tr>`).join('')}</table></div>
+  <p class="note">✓ = mejora a más de la mitad de las estrategias en las dos mitades y en promedio en cada una. Δ caída máx. positiva = la caída máxima se achica. Walk-forward: elegir cada 6 meses la mejor estrategia con lo que se sabía, todas con esa regla (sin reglas: ${pc(wfm.cagr)} anual).</p>
+  <p class="hl">${rvPick ? `Regla adoptada: <b>${rvName(rvPick.v)}</b>. Mejoró al ${pp(rvPick.both)} de las estrategias en las dos mitades y a la elegida en ${ds(rvPick.pdIS)} y ${ds(rvPick.pdOOS)} de Sharpe.` : `Ninguna regla pasó las dos pruebas a la vez (mejorar a la mayoría de las estrategias en las dos mitades y a la elegida en más de 0,10 de Sharpe en cada mitad), así que la estrategia elegida queda sin reglas. La más general fue <b>${rvName(rvBestG.v)}</b> (mejoró al ${pp(rvBestG.both)} de las estrategias en las dos mitades; en la elegida: ${ds(rvBestG.pdIS)} y ${ds(rvBestG.pdOOS)}).`}</p>
+  ${(() => { const bw = st4.slice().sort((x, y) => y.wfm.cagr - x.wfm.cagr)[0], nb = st4.filter(R => R.wfm.cagr > wfm.cagr).length; return `<p class="note">Walk-forward: ${nb} de ${st4.length} reglas mejoraron el resultado de elegir con lo que se sabía en cada momento (sin reglas, ${pc(wfm.cagr)} anual). La que más: <b>${rvName(bw.v)}</b>, ${pc(bw.wfm.cagr)} anual, Sharpe ${nf(bw.wfm.sharpe, 2)} (universo con mismo peso en el mismo período: ${pc(ewW.cagr)}). Son pocos cambios de estrategia (cada 6 meses), así que este número es ruidoso.</p>`; })()}
+  <h4 style="margin-top:14px">Los peores tramos de la estrategia elegida, sin reglas y con ${CMP.map(c => `<i>${rvName(c.R.v)}</i>`).join(' o con ')}</h4>
+  <p class="note">Sin reglas: ${negB.length} tramos negativos de ${tramos.length} (promedio ${pc(avg(negB.map(t => t.tb)))}). ${CMP.map((c, j) => { const ng = tramos.filter(t => t.alt[j].tot < 0); return `Con ${rvName(c.R.v)}: ${ng.length} ${ng.length === 1 ? "negativo" : "negativos"} (promedio ${pc(avg(ng.map(t => t.alt[j].tot)))}); mejor en ${tramos.filter(t => t.alt[j].tot > t.tb + 1e-9).length} tramos y peor en ${tramos.filter(t => t.alt[j].tot < t.tb - 1e-9).length}.`; }).join(' ')}</p>
+  <div class="scroll"><table><tr><th>Fecha</th><th>Sin reglas</th><th class="n">Tramo</th>${CMP.map(c => `<th>Con ${rvName(c.R.v)}</th><th class="n">Tramo</th>`).join('')}<th class="n">Universo</th></tr>
+  ${worst.map(t => `<tr><td>${fdate(MT[t.d])}</td><td>${chips(t.b, t.d1)}</td><td class="n ${cls(t.tb)}">${pc(t.tb)}</td>${t.alt.map(x => `<td>${chips(x.lg, t.d1)}</td><td class="n ${cls(x.tot)}">${pc(x.tot)}</td>`).join('')}<td class="n">${pc(t.te)}</td></tr>`).join('')}</table></div>`; }
 $('newF').innerHTML = `<table>${hd}${newF.map(r1).join('')}</table><p class="note">Factores por activo, calculados en cada fecha con datos hasta ese día. Viento macro: cuánto le sumó o restó al activo, según su sensibilidad del último año, el movimiento de la tasa a 10 años, el dólar, el petróleo y el oro en los últimos 3 meses. Liquidez: sensibilidad semanal del activo a la liquidez neta en dólares por la tendencia de esa liquidez. Sector o país: cuánto le ganó al S&amp;P 500 el ETF de su sector (o ARGT para las argentinas) en 3 meses. Flujo al activo: volumen operado en días de suba menos en días de baja, sobre el total, en 20 ruedas.</p>`;
 
 // hacia dónde va el dinero hoy
@@ -418,6 +473,7 @@ const yRet = (r, y) => { let eq = 1; for (let d = S0; d <= E; d++) if (new Date(
 $('pick').innerHTML = `<p style="font-size:15px"><b>${cfgTxt(FINAL)}</b></p>
   <p class="note">Elegida entre las ${st2.length.toLocaleString('es-AR')} combinaciones con este criterio: ganó en las dos mitades, su caída máxima no pasó de 45% y, sobre todo, sus vecinas (la mitad o el doble de activos, rebalanceo más o menos frecuente) también anduvieron bien. Se prefiere una zona estable antes que un pico aislado, que suele ser suerte.</p>
   <p class="note">${gatePick ? `Filtro de régimen agregado en la etapa 3: <b>${gateTxt(gatePick.gate)}</b>. Mejoró el Sharpe en las dos mitades (${nf(GB[1].base.is.sharpe, 2)} → ${nf(gatePick.is.sharpe, 2)} y ${nf(GB[1].base.oos.sharpe, 2)} → ${nf(gatePick.oos.sharpe, 2)}).` : 'Ningún filtro de macro, liquidez o flujos mejoró esta estrategia en más de 0,15 de Sharpe en las dos mitades a la vez, así que queda sin filtro. Con 26 filtros probados, mejoras más chicas pueden aparecer por casualidad.'}</p>
+  ${rvPick ? `<p class="note">Regla de riesgo agregada en la etapa 4: <b>${rvName(rvPick.v)}</b>.</p>` : ""}
   <p class="flag" style="font-size:13px">⚠ Para elegirla se usó todo el período, así que sus números son optimistas. La estimación honesta es la del walk-forward (elegir con lo que se sabía en cada momento): ${pc(wfm.cagr)} anual contra ${pc(ewW.cagr)} del universo con mismo peso.${wfm.sharpe < ewW.sharpe ? ' Elegir así <b>no le ganó</b> a comprar todo el universo en partes iguales.' : ''}</p>
   <table><tr><th></th><th class="n">Anual</th><th class="n">Sharpe</th><th class="n">Caída máx.</th><th class="n">Volatilidad</th></tr>
   <tr><td>Período completo</td>${rowM(pm, `<td class="n">${pp(pm.vol)}</td>`)}</tr><tr><td>1.ª mitad</td>${rowM(pIS, `<td class="n">${pp(pIS.vol)}</td>`)}</tr><tr><td>2.ª mitad</td>${rowM(pOOS, `<td class="n">${pp(pOOS.vol)}</td>`)}</tr>
@@ -444,9 +500,9 @@ $('horiz').innerHTML = `<table><tr><th>Plazo</th><th class="n">Veces que le gan�
 // cartera propuesta (hoy)
 const gateOffNow = FINAL.gate ? FINAL.gate.filter(([r, pol]) => REGV[r][E] >= 0 && (REGV[r][E] === 1) !== pol) : [];
 const cand = []; { const reg = FINAL.univ === 'ARG' ? REG.argt : REG.spy, off = ((FINAL.filt & 2) && !(reg.c[E] > reg.sma[E])) || gateOffNow.length > 0;
-  if (!off) for (const a of U[FINAL.univ]) { let s = 0, ok = true; for (const f of FINAL.fs) { const v = P[f][KE][a]; if (v !== v) { ok = false; break; } s += v; } if (!ok) continue; if ((FINAL.filt & 1) && !(C[a][E] > S200[KE][a])) continue; cand.push([a, s]); }
+  if (!off) for (const a of U[FINAL.univ]) { let s = 0, ok = true; for (const f of FINAL.fs) { const v = P[f][KE][a]; if (v !== v) { ok = false; break; } s += v; } if (!ok) continue; if ((FINAL.filt & 1) && !(C[a][E] > S200[KE][a])) continue; if (FINAL.knife && knifeOut(FINAL.knife, KE, a, E)) continue; cand.push([a, s]); }
   cand.sort((x, y) => y[1] - x[1]); }
-const now = cand.slice(0, FINAL.N); let wts = now.map(([a]) => FINAL.wt === 'iv' ? 1 / Math.max(0.05, VOL[KE][a]) : 1); { const sw = wts.reduce((s, x) => s + x, 0); wts = wts.map(w => w / sw * now.length / FINAL.N); }
+const now = selTop(cand, FINAL.N, FINAL.cap || 0, FINAL.univ); let wts = now.map(([a]) => FINAL.wt === 'iv' ? 1 / Math.max(0.05, VOL[KE][a]) : 1); { const sw = wts.reduce((s, x) => s + x, 0); wts = wts.map(w => w / sw * now.length / FINAL.N); }
 const cash = 1 - wts.reduce((s, x) => s + x, 0), nextD = new Date((MT[E] + Math.round(FINAL.reb * 7 / 5)) * 86400000);
 $('prop').innerHTML = `<p>Con los datos al <b>${fdate(MT[E])}</b>, la estrategia elegida arma esta cartera${gateOffNow.length ? `. <b>Hoy el filtro de régimen indica estar afuera (${gateOffNow.map(([r, pol]) => (pol ? REGS[r].off : REGS[r].on).replace(/^[A-ZÁÉÍÓÚ](?=[a-záéíóúñ])/, ch => ch.toLowerCase())).join(', ')}): queda todo en liquidez</b>` : FINAL.filt & 2 && !now.length ? '. <b>El filtro de mercado está apagado: el mercado está debajo de su SMA 200, así que queda todo en liquidez</b>' : ''}${FINAL.gate && !gateOffNow.length ? ` (el filtro de régimen está a favor: ${FINAL.gate.map(([r, pol]) => (pol ? REGS[r].on : REGS[r].off).replace(/^[A-ZÁÉÍÓÚ](?=[a-záéíóúñ])/, ch => ch.toLowerCase())).join(', ')})` : ''}:</p>
   <table><tr><th>Activo</th><th>Tipo · sector</th><th class="n">Peso</th><th class="n">Precio (US$)</th>${FINAL.stop ? '<th class="n">Stop −15%</th>' : ''}${FINAL.fs.map(f => `<th class="n">${FACT[f].name}</th>`).join('')}</tr>

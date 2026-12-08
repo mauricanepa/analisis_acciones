@@ -29,7 +29,7 @@ Analiza unos 127 activos en dólares, sobre el subyacente:
 
 Con todo eso arma 8 filtros de oportunidades: 6 para comprar y 2 para vender en corto.
 
-`screener/backtest.html` simula carteras armadas en cada fecha con los datos de ese momento, con costos de operación. Prueba 18 indicadores y osciladores solos y de a pares, cruza los mejores con universo, cantidad de activos, frecuencia de rebalanceo, filtros, ponderación y stop (unas 6.000 simulaciones en el navegador, menos de un minuto), y valida con dos mitades, walk-forward y Sharpe deflactado. Al final muestra la cartera que surge hoy de la estrategia más estable y cada cuánto rebalancearla. Uso:
+`screener/backtest.html` simula carteras armadas en cada fecha con los datos de ese momento, con costos de operación. Prueba 22 indicadores, osciladores y factores de macro y flujos solos y de a pares, cruza los mejores con universo, cantidad de activos, frecuencia de rebalanceo, filtros, ponderación y stop (unas 6.000 simulaciones en el navegador, menos de un minuto), y valida con dos mitades, walk-forward y Sharpe deflactado. También mide cómo cambian los resultados según 13 regímenes (tasas, curva, inflación, dólar, petróleo, oro, liquidez neta en dólares de la Fed y el Tesoro, crédito, acciones contra bonos, emergentes, Bitcoin, VIX y S&P 500), los prueba como filtros sobre las estrategias y muestra hacia dónde va el dinero hoy por clase de activo, región y sector. Al final muestra la cartera que surge hoy de la estrategia más estable y cada cuánto rebalancearla. Uso:
 ```powershell
 cd screener
 powershell -ExecutionPolicy Bypass -File actualizar.ps1   # descarga los datos a screener/datos/ (no se versionan)

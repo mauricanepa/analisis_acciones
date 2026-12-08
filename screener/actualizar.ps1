@@ -6,7 +6,8 @@ $root = $PSScriptRoot
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $ua = @{ "User-Agent" = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" }
 $uni = Import-Csv -Path (Join-Path $root 'universo.csv') -Encoding UTF8
-$BENCH = @('SPY','EEM','ARGT','CL=F','GC=F','DX-Y.NYB','^IRX','^FVX','^TNX','^TYX')   # + índice dólar (DXY) y tasas del Tesoro
+$BENCH = @('SPY','EEM','ARGT','CL=F','GC=F','DX-Y.NYB','^IRX','^FVX','^TNX','^TYX',   # + índice dólar (DXY) y tasas del Tesoro
+  'TLT','IEF','HYG','LQD','BTC-USD','^VIX','EFA','FXI','XLK','XLV','XLI','XLB','XLU','XLP','XLY','XLC','XLRE','XLE','XLF')   # flujos: bonos, crédito, cripto, volatilidad, regiones y sectores
 
 function Get-Json([string]$url, $session) {
   for ($k = 0; $k -lt 3; $k++) {
@@ -240,7 +241,29 @@ for ($k = 0; $k -le 12; $k++) { $d = (Get-Date -Day 1).AddMonths($k); $sym = "ZQ
   $j = Get-Json "https://query1.finance.yahoo.com/v8/finance/chart/$([uri]::EscapeDataString($sym))?range=5d&interval=1d"
   if ($j -and $j.chart.result -and $j.chart.result[0].meta.regularMarketPrice) { $zq += "[$(JStr $d.ToString('yyyy-MM')),$(N $j.chart.result[0].meta.regularMarketPrice)]" } }
 Write-Host "futuros Fed Funds: $($zq.Count) meses"
-$macro = "{`"bls`":$bls,`"zq`":[$($zq -join ',')]}"
+# 3) Liquidez en dólares (miles de millones de US$): tenencias de bonos de la Fed (SOMA, semanal, Fed de Nueva York),
+#    cuenta del Tesoro en la Fed (TGA, diaria, Tesoro de EE.UU.) y repos inversos (RRP, diarios, Fed de Nueva York).
+#    Liquidez neta = SOMA − TGA − RRP. Se guarda copia en datos\macro_liq.json por si alguna fuente no responde.
+$liqFile = Join-Path $root 'datos\macro_liq.json'; $liq = $null
+try {
+  $desde = (Get-Date).AddYears(-5).ToString('yyyy-MM-dd'); $h = @{ 'User-Agent' = $ua['User-Agent'] }
+  $js = (Invoke-WebRequest -UseBasicParsing -Headers $h 'https://markets.newyorkfed.org/api/soma/summary.json' -TimeoutSec 60).Content | ConvertFrom-Json
+  $soma = @(foreach ($x in $js.soma.summary) { if ($x.asOfDate -ge $desde -and $x.total) { "[$(JStr $x.asOfDate),$(N ([double]$x.total / 1e9))]" } })
+  $tga = @(); $pg = 1
+  do { $jt = (Invoke-WebRequest -UseBasicParsing -Headers $h "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/accounting/dts/operating_cash_balance?fields=record_date,account_type,open_today_bal&filter=record_date:gte:$desde&sort=record_date&page[size]=10000&page[number]=$pg" -TimeoutSec 60).Content | ConvertFrom-Json
+    foreach ($x in $jt.data) { if ($x.account_type -match 'Opening Balance' -and $x.account_type -match 'TGA|Federal Reserve Account' -and $x.open_today_bal -match '^[0-9.]+$') { $tga += "[$(JStr $x.record_date),$(N ([double]$x.open_today_bal / 1e3))]" } }
+    $pg++ } while ($jt.meta -and $pg -le [int]$jt.meta.'total-pages')
+  $rrp = @(); for ($yy = (Get-Date).Year - 5; $yy -le (Get-Date).Year; $yy++) {
+    $jr = (Invoke-WebRequest -UseBasicParsing -Headers $h "https://markets.newyorkfed.org/api/rp/reverserepo/propositions/search.json?startDate=$yy-01-01&endDate=$yy-12-31" -TimeoutSec 60).Content | ConvertFrom-Json
+    foreach ($x in $jr.repo.operations) { if ($null -ne $x.totalAmtAccepted) { $rrp += "[$(JStr $x.operationDate),$(N ([double]$x.totalAmtAccepted / 1e9))]" } } }
+  if ($soma.Count -gt 50 -and $tga.Count -gt 200 -and $rrp.Count -gt 200) {
+    $liq = "{`"fecha`":$(JStr (Get-Date).ToString('yyyy-MM-dd HH:mm')),`"soma`":[$($soma -join ',')],`"tga`":[$($tga -join ',')],`"rrp`":[$($rrp -join ',')]}"
+    [IO.File]::WriteAllText($liqFile, $liq, (New-Object Text.UTF8Encoding $false)); Write-Host "liquidez: SOMA $($soma.Count) semanas, TGA $($tga.Count) días, RRP $($rrp.Count) operaciones" }
+  else { Write-Host "liquidez: datos incompletos (SOMA $($soma.Count), TGA $($tga.Count), RRP $($rrp.Count))" }
+} catch { Write-Host "liquidez: $($_.Exception.Message)" }
+if (-not $liq -and (Test-Path $liqFile)) { $liq = [IO.File]::ReadAllText($liqFile); Write-Host 'liquidez: se usa la última copia guardada' }
+if (-not $liq) { $liq = 'null' }
+$macro = "{`"bls`":$bls,`"zq`":[$($zq -join ',')],`"liq`":$liq}"
 
 # Universo y salida
 $uj = ($uni | ForEach-Object { "{`"sim`":$(JStr $_.simbolo),`"usd`":$(JStr $_.yahoo_usd),`"loc`":$(JStr $_.yahoo_local),`"tipo`":$(JStr $_.tipo),`"sector`":$(JStr $_.sector),`"ratio`":$(if($_.ratio){N $_.ratio}else{'null'})}" }) -join ','

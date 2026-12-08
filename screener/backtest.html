@@ -62,6 +62,7 @@ ol li,ul li{margin:3px 0}
     <li><b>Costos:</b> 0,6% por lado sobre cada compra o venta (comisión, derechos de mercado y diferencia entre compra y venta en BYMA). La liquidez rinde la tasa de las letras del Tesoro de EE.UU. Para los cortos se suma 4% anual por el préstamo de los papeles.</li>
     <li><b>Precios en dólares</b> del subyacente (para las argentinas sin ADR, en pesos divididos por el CCL).</li>
     <li><b>Primero cada indicador solo y de a pares</b> con parámetros fijos de antemano. Después, los 12 mejores de la primera mitad del período se cruzan con universo, cantidad de activos, frecuencia de rebalanceo, filtros de tendencia, ponderación y stop.</li>
+    <li><b>Contexto macro, liquidez y flujos (etapa 3):</b> tasa a 10 años y curva, inflación (IPC del BLS, desde su fecha de publicación), dólar (DXY), petróleo, oro, liquidez neta en dólares (bonos de la Fed menos cuenta del Tesoro y repos inversos, Fed de Nueva York y Tesoro de EE.UU.), crédito (HYG/IEF), acciones contra bonos (SPY/TLT), emergentes contra EE.UU. (EEM/SPY), Bitcoin y VIX. Se usan de dos formas: como <b>regímenes</b> que deciden si estar invertido o en liquidez, y como <b>factores por activo</b> (viento macro, sensibilidad a la liquidez, flujo hacia su sector o país y flujo de volumen).</li>
     <li><b>Dos mitades:</b> con la primera se elige y con la segunda se comprueba. Además, un <b>walk-forward</b> cada 6 meses elige la mejor estrategia con lo que se sabía hasta ese día y la usa los 6 meses siguientes.</li>
     <li><b>Lo que la simulación no captura:</b> el universo son los activos que existen hoy (los que dejaron de cotizar no están, y eso mejora los números del pasado); los fundamentales no se usan porque no hay datos de cada fecha; no hay deslizamiento en la ejecución ni límites de liquidez; y en BYMA el corto depende de conseguir los papeles.</li>
   </ul></div>
@@ -82,6 +83,12 @@ ol li,ul li{margin:3px 0}
   <h2>Walk-forward: elegir con lo que se sabía en cada momento</h2>
   <div class="card" id="wf"></div>
 
+  <h2>Etapa 3: tasas, inflación, dólar, materias primas, liquidez y flujos</h2>
+  <div class="card"><div id="incTxt"></div>
+    <h4>Incidencia de cada régimen en los resultados</h4><div class="scroll" id="inc"></div>
+    <h4 style="margin-top:14px">Factores macro y de flujo por activo (10 activos, rebalanceo mensual)</h4><div id="newF"></div></div>
+  <h2>Filtros de régimen sobre las estrategias</h2>
+  <div class="card" id="gates"></div>
   <h2>Estrategia elegida</h2>
   <div class="card">
     <div class="legend"><i style="background:var(--s1);height:3px"></i>Estrategia elegida<i style="background:var(--s2)"></i>Walk-forward<i style="background:var(--ink2)"></i>Universo, mismo peso<i style="background:var(--s7)"></i>S&amp;P 500<i style="background:var(--upText)"></i>Argentina (ARGT)</div>
@@ -93,6 +100,8 @@ ol li,ul li{margin:3px 0}
   <div class="card" id="shorts"></div>
   <h2>Con qué plazo funcionó</h2>
   <div class="card" id="horiz"></div>
+  <h2>Hacia dónde va el dinero hoy</h2>
+  <div class="card" id="flows"></div>
   <h2>Cartera propuesta por el modelo</h2>
   <div class="card" id="prop"></div>
   <p class="disc" style="margin-top:14px">La cartera de arriba es lo que surge hoy de aplicar mecánicamente la estrategia que mejor resistió la simulación. No es una recomendación personal: antes de usar algo así hay que considerar el propio perfil de riesgo, los impuestos, los costos reales del broker y la liquidez de cada CEDEAR en BYMA.</p>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opciones BYMA</title>
+<style>
+:root{color-scheme:dark;--page:#000;--surface:#0b0b0b;--ink:#ffb340;--ink2:#a8a8a8;--val:#f4f4f4;--grid:#242424;--axis:#4d4d4d;--border:#333;
+  --s1:#ffd21f;--s2:#38c8ff;--s7:#d18cff;--up:#00d26a;--down:#ff3b3b;--upText:#2ee66b;--downText:#ff5252;--wash:rgba(255,179,64,.10);--warn:#ffd400;--amber:#ff9f1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink)}
+.wrap{max-width:1400px;margin:0 auto;padding:22px 18px 60px}
+h1{margin:0 0 2px} h2{margin:26px 0 10px} h3{margin:0 0 6px}
+.note{color:var(--ink2);font-size:12px} .card{padding:12px 14px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:10px 0 6px}
+.bar label{color:var(--ink2);font-size:12px}
+input,select{font:inherit;padding:4px 8px}
+input[type=number]{width:90px}
+.seg{display:inline-flex;flex-wrap:wrap} .seg button{font:inherit;padding:5px 12px;cursor:pointer;margin-left:-1px}
+.btn{font:inherit;font-size:12.5px;padding:4px 10px;cursor:pointer}
+.btn.sm{padding:1px 7px;font-size:11.5px}
+table{width:100%;border-collapse:collapse} th,td{padding:3px 6px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th.l,td.l{text-align:left}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;margin:8px 0}
+.tile{padding:8px 10px} .tile .k{color:var(--ink2);font-size:11px;text-transform:uppercase;letter-spacing:.04em} .tile .v{color:var(--val);font-size:20px;font-weight:700} .tile .s{color:var(--ink2);font-size:11.5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px} @media(max-width:1000px){.grid2{grid-template-columns:1fr}}
+.scroll{max-height:640px;overflow:auto} .scroll th{position:sticky;top:0;background:var(--surface);z-index:1}
+#chain td.k{color:var(--amber);font-weight:700;text-align:center;background:#120c02!important;border-left:1px solid var(--border);border-right:1px solid var(--border)}
+#chain tr.spot td{border-top:2px solid var(--s2)}
+#chain td.itm{background:#0f1410!important}
+#chain td.opt{cursor:pointer} #chain td.opt:hover{outline:1px solid var(--amber)}
+#chain tr.s1 td.k::after{content:" ·1σ";color:var(--s2);font-weight:400;font-size:10px} #chain tr.s2 td.k::after{content:" ·2σ";color:var(--s7);font-weight:400;font-size:10px}
+.rich{color:var(--downText)} .cheap{color:var(--upText)} .dim{color:#666}
+.pos{color:var(--upText)} .neg{color:var(--downText)}
+svg{display:block;width:100%;height:auto;overflow:visible} svg text{fill:var(--ink2);font:11px Consolas,monospace}
+.legs td input,.legs td select{width:100%;min-width:60px;padding:2px 4px}
+.msg{padding:10px 12px;border:1px solid var(--warn);color:var(--warn);margin:10px 0}
+.lead{color:var(--val);font-size:14px;margin:6px 0 10px}
+.pill{display:inline-block;padding:0 6px;border:1px solid var(--border);font-size:11px;color:var(--ink2);margin-right:4px}
+.live{color:var(--upText)} .old{color:var(--warn)}
+#tip{position:fixed;display:none;pointer-events:none;background:#111;border:1px solid var(--amber);padding:5px 8px;font-size:12px;z-index:20;color:var(--val)}
+</style>
+<link rel="stylesheet" href="../terminal.css">
+</head>
+<body>
+<div class="wrap">
+  <h1>Opciones BYMA</h1>
+  <div class="note">Cadena, volatilidad, volumen, tasa del lanzamiento cubierto, armador de estrategias y cartera, con los datos abiertos de BYMA. <a href="../index.html">← inicio</a> · <a href="screener.html">screener</a></div>
+  <div class="bar">
+    <label>Papel <select id="und"></select></label>
+    <label>Vencimiento <select id="exp"></select></label>
+    <span id="stat" class="note"></span>
+    <button class="btn" id="refresh">⟳ Actualizar</button>
+    <label title="Comisión, derechos e IVA, en % del monto, por cada operación">Costos por operación % <input type="number" id="comm" step="0.05" min="0" max="5"></label>
+  </div>
+  <div id="head" class="tiles"></div>
+  <div class="seg" id="tabs" role="tablist"></div>
+  <div id="view"></div>
+  <p class="note" style="margin-top:30px">Modelo Black-76 sobre el forward que sale de la paridad put-call (así la tasa la pone el mercado). BYMA gratis no publica el interés abierto ni de qué lado entró cada operación: lo que acá se llama flujo es volumen y prima, sin lado. Las fotos de cada día se guardan en screener/datos/opciones_hist y con ellas se arma la historia de la volatilidad implícita. Herramienta de análisis; no es asesoramiento de inversión.</p>
+</div>
+<div id="tip"></div>
+<script src="opciones_pro.js?v=1"></script>
+<script src="../actualizar.js"></script>
+</body>
+</html>

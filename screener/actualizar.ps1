@@ -211,6 +211,8 @@ try {
     [IO.File]::WriteAllText($bymaFile, $opb, (New-Object Text.UTF8Encoding $false)); Write-Host "opciones BYMA: $($con.Count) series con precio (guardadas)"
   } else { Write-Host "opciones BYMA: mercado cerrado, se usa la última foto guardada" }
 } catch { Write-Host "opciones BYMA: sin respuesta ($($_.Exception.Message))" }
+# foto diaria para la página de opciones (historia de la volatilidad implícita)
+try { . (Join-Path $root 'byma_foto.ps1'); $null = Get-BymaFoto (Split-Path $root) } catch {}
 if (-not $opb -and (Test-Path $bymaFile)) { $opb = [IO.File]::ReadAllText($bymaFile) }
 if (-not $opb) { $opb = 'null' }
 

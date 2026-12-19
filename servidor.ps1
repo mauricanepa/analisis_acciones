@@ -22,6 +22,9 @@ function Get-Estado {
   return "{`"corriendo`":$($corr.ToString().ToLower()),`"ultima`":`"$(& $esc $ult)`",`"resultado`":`"$(& $esc $res)`",`"paso`":`"$(& $esc $paso)`",`"linea`":`"$(& $esc $linea)`"}"
 }
 
+. (Join-Path $root 'screener\byma_foto.ps1')
+$script:fotoTxt = $null; $script:fotoT = [datetime]::MinValue
+
 $TIPOS = @{ '.html' = 'text/html; charset=utf-8'; '.js' = 'text/javascript; charset=utf-8'; '.css' = 'text/css; charset=utf-8'; '.json' = 'application/json; charset=utf-8';
   '.csv' = 'text/csv; charset=utf-8'; '.md' = 'text/plain; charset=utf-8'; '.svg' = 'image/svg+xml'; '.png' = 'image/png'; '.ico' = 'image/x-icon' }
 
@@ -45,6 +48,24 @@ while ($l.IsListening) {
     $path = [Uri]::UnescapeDataString($req.Url.AbsolutePath)
     if ($path -eq '/api/estado') { $body = Get-Estado; $res.ContentType = 'application/json; charset=utf-8' }
     elseif ($path -eq '/api/actualizar' -and $req.HttpMethod -eq 'POST') { Start-Actualizacion; $body = Get-Estado; $res.ContentType = 'application/json; charset=utf-8' }
+    elseif ($path -eq '/api/opciones') {
+      # foto de opciones de BYMA (en vivo en horario de mercado; si no, la última guardada). Se guarda 45 s en memoria.
+      if (-not $script:fotoTxt -or ((Get-Date) - $script:fotoT).TotalSeconds -gt 45) { $script:fotoTxt = Get-BymaFoto $root; $script:fotoT = Get-Date }
+      $body = $script:fotoTxt; $res.ContentType = 'application/json; charset=utf-8'
+    }
+    elseif ($path -eq '/api/opciones/historia') {
+      $und = "$($req.QueryString['s'])"; $res.ContentType = 'application/json; charset=utf-8'
+      $body = if ($und -match '^[A-Z0-9]{2,6}$') { Get-BymaHistoria $root $und } else { '[]' }
+    }
+    elseif ($path -eq '/api/yahoo') {
+      # historia diaria de Yahoo para la volatilidad realizada (sólo el gráfico de una especie)
+      $s = "$($req.QueryString['s'])"; $rg = "$($req.QueryString['r'])"; if ($rg -notin '1y', '2y', '5y') { $rg = '2y' }
+      $res.ContentType = 'application/json; charset=utf-8'
+      if ($s -match '^[A-Z0-9.\-]{1,15}$') {
+        try { $body = (Invoke-WebRequest -UseBasicParsing -Uri "https://query1.finance.yahoo.com/v8/finance/chart/$s`?range=$rg&interval=1d" -UserAgent 'Mozilla/5.0' -TimeoutSec 25).Content }
+        catch { $res.StatusCode = 502; $body = '{}' }
+      } else { $res.StatusCode = 400; $body = '{}' }
+    }
     elseif ($path -eq '/api/hipotesis') {
       # registro de hipótesis del screener: GET lo devuelve, POST lo reemplaza (con copia de respaldo)
       $hf = Join-Path $root 'hipotesis.json'; $res.ContentType = 'application/json; charset=utf-8'

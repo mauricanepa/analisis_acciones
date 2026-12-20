@@ -46,7 +46,7 @@ function solve3(A, b) { // eliminación gaussiana 3x3
 }
 
 // ---------- estado ----------
-const ST = { foto: null, und: LS.get('opc_und', 'GGAL'), exp: null, tab: LS.get('opc_tab', 'cadena'), yh: {}, hist: {}, chains: new Map(), timer: null,
+const ST = { foto: null, und: LS.get('opc_und', 'GGAL'), exp: null, tab: LS.get('opc_tab', 'mesa'), mesaR: LS.get('opc_mesaR', '6m'), yh: {}, hist: {}, chains: new Map(), timer: null,
   comm: LS.get('opc_comm', 1.45), legs: LS.get('opc_legs', []), pxMode: LS.get('opc_pxmode', 'ejec') };
 const fechaFoto = () => ST.foto && ST.foto.fecha ? new Date(ST.foto.fecha.replace(' ', 'T')) : new Date();
 const daysTo = e => (new Date(e + 'T17:00:00') - fechaFoto()) / 864e5;
@@ -119,9 +119,9 @@ async function loadYahoo(und) {
   ST.yh[und] = null;
   try {
     const j = await fetch(`../api/yahoo?s=${encodeURIComponent(und + '.BA')}&r=2y`, { cache: 'no-store' }).then(r => r.json());
-    const R = j.chart.result[0], q = R.indicators.quote[0], t = [], c = [];
-    R.timestamp.forEach((ts, i) => { if (q.close[i] > 0) { t.push(ts); c.push(q.close[i]); } });
-    ST.yh[und] = { t, c };
+    const R = j.chart.result[0], q = R.indicators.quote[0], t = [], c = [], o = [], hi = [], lo = [], v = [];
+    R.timestamp.forEach((ts, i) => { if (q.close[i] > 0) { t.push(ts); c.push(q.close[i]); o.push(q.open[i] || q.close[i]); hi.push(q.high[i] || q.close[i]); lo.push(q.low[i] || q.close[i]); v.push(q.volume[i] || 0); } });
+    ST.yh[und] = { t, c, o, h: hi, l: lo, v };
   } catch { ST.yh[und] = null; }
   return ST.yh[und];
 }
@@ -491,7 +491,147 @@ function rCartera() {
 }
 
 // ---------- navegación ----------
-const TABS = [['cadena', 'Cadena', rCadena], ['vol', 'Volatilidad', rVol], ['flujo', 'Volumen', rFlujo], ['tasa', 'Tasa', rTasa], ['armador', 'Armador', rArmador], ['cartera', 'Cartera', rCartera]];
+// ---------- pestaña: mesa (precio + lo que descuentan las opciones) ----------
+const RANGOS = [['1m', 22], ['3m', 66], ['6m', 130], ['1a', 252]];
+// probabilidad de terminar debajo de K al vencimiento, implícita en la sonrisa (derivada de los calls respecto de la base)
+function rnCDF(ch, K) {
+  const h = ch.F * 0.003, C = k => b76(ch.F, k, ch.T, ch.fitIV(k) || ch.atm, true);
+  return Math.min(1, Math.max(0, 1 + (C(K + h) - C(K - h)) / (2 * h)));
+}
+function rnQuant(ch, p) { let lo = ch.F * 0.15, hi = ch.F * 5; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (rnCDF(ch, m) < p) lo = m; else hi = m; } return (lo + hi) / 2; }
+// bases con más volumen acumulado (fotos guardadas + hoy) a cada lado del precio: aproximan las paredes de interés abierto
+function walls(ch) {
+  const acc = new Map(), add = (K, t, v) => { const o = acc.get(K) || { C: 0, P: 0 }; o[t] += v || 0; acc.set(K, o); };
+  const sc = K => { let k = K; while (k > ch.S * 4) k /= 10; return k; }, hoy = ST.foto.fecha.slice(0, 10);
+  let dias = 1;
+  for (const h of ST.hist[ch.und] || []) { if (h.fecha.slice(0, 10) === hoy) continue; let any = false; for (const r of h.filas) if (r[4] === ch.exp) { add(sc(r[3]), r[2], r[8]); any = true; } if (any) dias++; }
+  for (const o of ch.all) add(o.K, o.call ? 'C' : 'P', o.vol);
+  let cw = null, pw = null;
+  for (const [K, o] of acc) { if (K >= ch.S && o.C > 0 && (!cw || o.C > cw.v)) cw = { K, v: o.C }; if (K <= ch.S && o.P > 0 && (!pw || o.P > pw.v)) pw = { K, v: o.P }; }
+  return { cw, pw, dias };
+}
+function rMesa(ch) {
+  const y = ST.yh[ch.und];
+  if (!y || y.c.length < 60) { $('view').innerHTML = '<div class="msg">Sin historia de precios de Yahoo para este papel.</div>'; return; }
+  const rng = RANGOS.find(r => r[0] === ST.mesaR) || RANGOS[2], n = y.c.length, i0 = Math.max(0, n - rng[1]);
+  const sma = k => y.c.map((_, i) => i >= k - 1 ? y.c.slice(i - k + 1, i + 1).reduce((s, x) => s + x, 0) / k : null);
+  const m20 = sma(20), m50 = sma(50), rv = realized(y), hs = histIV(ch.und), W = walls(ch);
+  // lo que descuenta el mercado al vencimiento (con la sonrisa): cuantiles y probabilidades
+  const Q = { q025: rnQuant(ch, 0.025), q16: rnQuant(ch, 0.1587), q50: rnQuant(ch, 0.5), q84: rnQuant(ch, 0.8413), q975: rnQuant(ch, 0.975) };
+  const pUp = 1 - rnCDF(ch, ch.S * 1.1), pDn = rnCDF(ch, ch.S * 0.9);
+  // geometría
+  const VW = 1000, PL = 6, PR = 124, top = 26, hP = 400, hV = 70, gap = 8, hR = 110, axis = 22;
+  const yV0 = top + hP + gap, yR0 = yV0 + hV + gap, VH = yR0 + hR + axis;
+  const tNow = Math.min(y.t[n - 1] + 43200, fechaFoto().getTime() / 1000), tExp = new Date(ch.exp + 'T17:00:00').getTime() / 1000;
+  const t0 = y.t[i0], tEnd = tExp + (tExp - t0) * 0.16, X = t => PL + (t - t0) / (tEnd - t0) * (VW - PL - PR);
+  const lows = y.l.slice(i0), highs = y.h.slice(i0);
+  let pMin = Math.min(...lows, Q.q025, ch.S * 0.85), pMax = Math.max(...highs, Q.q975, ch.S * 1.15); const pp = (pMax - pMin) * 0.04; pMin -= pp; pMax += pp;
+  const Y = p => top + hP - (p - pMin) / (pMax - pMin) * hP;
+  const vMax = Math.max(...y.v.slice(i0), 1), YV = v => yV0 + hV - v / vMax * hV;
+  const rr = rv ? rv.roll.filter(o => o.t >= t0) : [], ivp = hs.filter(x => x.t >= t0).map(x => [x.t, x.iv]); ivp.push([tNow, ch.atm]);
+  const rAll = rr.map(o => o.v).concat(ivp.map(p => p[1])).filter(ok), rMin = Math.min(...rAll) * 0.9, rMax = Math.max(...rAll) * 1.08;
+  const YR = v => yR0 + hR - (v - rMin) / (rMax - rMin || 1) * hR;
+  const dayW = (X(t0 + 864e2) - X(t0)), cw = Math.max(1.5, Math.min(9, dayW * 0.62));
+  let s = `<svg viewBox="0 0 ${VW} ${VH}" id="mesaSvg" style="cursor:crosshair"><style>#mesaSvg text{font-size:13px}</style>`;
+  // grilla de precios
+  const tick = (a, b, k) => { const raw = (b - a) / k, mag = 10 ** Math.floor(Math.log10(raw)), st = [1, 2, 2.5, 5, 10].map(m => m * mag).find(x => x >= raw); const o = []; for (let v = Math.ceil(a / st) * st; v <= b; v += st) o.push(v); return o; };
+  for (const v of tick(pMin, pMax, 6)) s += `<line x1="${PL}" x2="${VW - PR}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${VW - PR + 6}" y="${Y(v) + 4}">${nf(v)}</text>`;
+  // meses
+  const d0 = new Date(t0 * 1000); for (let d = new Date(d0.getFullYear(), d0.getMonth() + 1, 1); d.getTime() / 1000 < tEnd; d.setMonth(d.getMonth() + 1)) { const x = X(d.getTime() / 1000); s += `<line x1="${x}" x2="${x}" y1="${top}" y2="${yR0 + hR}" stroke="var(--grid)" stroke-dasharray="2 4"/><text x="${x}" y="${VH - 4}" text-anchor="middle"${d.getMonth() === 0 ? ' style="fill:var(--val);font-weight:700"' : ''}>${d.getMonth() === 0 ? d.getFullYear() : d.toLocaleDateString('es-AR', { month: 'short' })}</text>`; }
+  // cono: desde hoy hasta el vencimiento, abriéndose con la raíz del tiempo hasta los cuantiles de la sonrisa
+  const cone = (qa, qb) => { const up = [], dn = []; for (let i = 0; i <= 40; i++) { const t = tNow + (tExp - tNow) * i / 40, f = Math.sqrt(i / 40); up.push([X(t), Y(ch.S * Math.exp(f * Math.log(qb / ch.S)))]); dn.push([X(t), Y(ch.S * Math.exp(f * Math.log(qa / ch.S)))]); } return 'M' + up.map(p => p.join(' ')).join('L') + 'L' + dn.reverse().map(p => p.join(' ')).join('L') + 'Z'; };
+  s += `<path d="${cone(Q.q025, Q.q975)}" fill="rgba(255,179,64,.07)" stroke="var(--ink2)" stroke-dasharray="3 3" stroke-width="1"/>`;
+  s += `<path d="${cone(Q.q16, Q.q84)}" fill="rgba(255,179,64,.13)" stroke="none"/>`;
+  // densidad al vencimiento, de costado
+  const xE = X(tExp), dW = VW - PR - xE - 6, dens = [];
+  for (let i = 0; i <= 120; i++) { const K = pMin + (pMax - pMin) * i / 120, h = (pMax - pMin) / 240; dens.push([K, Math.max(0, (rnCDF(ch, K + h) - rnCDF(ch, K - h)) / (2 * h))]); }
+  const dMax = Math.max(...dens.map(d => d[1])) || 1;
+  s += `<path d="M${xE} ${Y(pMin)}${dens.map(([K, d]) => `L${(xE + d / dMax * dW).toFixed(1)} ${Y(K).toFixed(1)}`).join('')}L${xE} ${Y(pMax)}Z" fill="rgba(168,168,168,.16)" stroke="var(--ink2)" stroke-width="1"/>`;
+  s += `<rect x="${xE}" y="${Y(Q.q84)}" width="${dW}" height="${Y(Q.q16) - Y(Q.q84)}" fill="rgba(168,168,168,.10)"/>`;
+  // vencimientos
+  for (const e of expsOf(ch.und)) { const t = new Date(e + 'T17:00:00').getTime() / 1000; if (t < t0 || t > tEnd) continue; const x = X(t), sel = e === ch.exp;
+    s += `<line x1="${x}" x2="${x}" y1="${top}" y2="${yV0 + hV}" stroke="${sel ? 'var(--val)' : 'var(--axis)'}" stroke-dasharray="${sel ? '4 3' : '2 4'}"/><circle cx="${x}" cy="${yV0 + hV - 8}" r="8" fill="#000" stroke="var(--ink2)"/><text x="${x}" y="${yV0 + hV - 4}" text-anchor="middle" style="fill:var(--val)">V</text>`; }
+  // volumen y velas
+  for (let i = i0; i < n; i++) { const x = X(y.t[i]), up = y.c[i] >= (i ? y.c[i - 1] : y.o[i]);
+    s += `<rect x="${x - cw / 2}" y="${YV(y.v[i])}" width="${cw}" height="${yV0 + hV - YV(y.v[i])}" fill="${up ? 'rgba(0,210,106,.35)' : 'rgba(255,59,59,.35)'}"/>`;
+    const bull = y.c[i] >= y.o[i], col = bull ? 'var(--up)' : 'var(--down)';
+    s += `<line x1="${x}" x2="${x}" y1="${Y(y.h[i])}" y2="${Y(y.l[i])}" stroke="${col}"/><rect x="${x - cw / 2}" y="${Y(Math.max(y.o[i], y.c[i]))}" width="${cw}" height="${Math.max(1, Math.abs(Y(y.o[i]) - Y(y.c[i])))}" fill="${col}"/>`; }
+  s += `<path d="${m20.map((v, i) => [i, v]).filter(([i, v]) => i >= i0 && v).map(([i, v], j) => (j ? 'L' : 'M') + X(y.t[i]).toFixed(1) + ' ' + Y(v).toFixed(1)).join('')}" fill="none" stroke="#c9a227" stroke-width="1.5"/>`;
+  // líneas horizontales: precio, paredes aproximadas
+  const lab = (p, txt, val, bg, fg = '#000') => `<rect x="${VW - PR + 2}" y="${Y(p) - 9}" width="${PR - 4}" height="17" fill="${bg}"/><text x="${VW - PR + 6}" y="${Y(p) + 4}" style="fill:${fg};font-weight:700">${txt} ${val}</text>`;
+  const hl = (p, c, dash) => `<line x1="${PL}" x2="${VW - PR}" y1="${Y(p)}" y2="${Y(p)}" stroke="${c}" stroke-dasharray="${dash}"/>`;
+  const labs = [];
+  if (W.cw) { s += hl(W.cw.K, 'var(--amber)', '2 3'); labs.push([W.cw.K, 'calls', nf(W.cw.K), 'var(--amber)']); }
+  if (W.pw) { s += hl(W.pw.K, 'var(--s7)', '6 3'); labs.push([W.pw.K, 'puts', nf(W.pw.K), 'var(--s7)']); }
+  s += hl(ch.S, 'var(--val)', '1 2');
+  labs.push([ch.S, '', nf(ch.S, 1), 'var(--val)'], [Q.q975, '95%', nf(Q.q975), '#333', 'var(--val)'], [Q.q84, '+1σ', nf(Q.q84), '#222', 'var(--val)'], [Q.q16, '−1σ', nf(Q.q16), '#222', 'var(--val)'], [Q.q025, '95%', nf(Q.q025), '#333', 'var(--val)']);
+  // que las etiquetas no se pisen
+  labs.sort((a, b) => Y(a[0]) - Y(b[0])); let last = -1e9; for (const l of labs) { let yy = Math.max(Y(l[0]), last + 18); last = yy; const p = pMin + (top + hP - yy) / hP * (pMax - pMin); s += lab(p, l[1], l[2], l[3], l[4]); }
+  // texto de lo que descuenta el mercado
+  s += `<text x="${xE - 8}" y="${top + 12}" text-anchor="end" style="fill:var(--val)">lo que descuentan las primas al ${ch.exp.slice(8)}/${ch.exp.slice(5, 7)}</text><text x="${xE - 8}" y="${top + 28}" text-anchor="end">95%: ${nf(Q.q025)} a ${nf(Q.q975)}</text><text x="${xE - 8}" y="${top + 44}" text-anchor="end">sube 10% o más: ${pc(pUp, 0)}</text><text x="${xE - 8}" y="${top + 60}" text-anchor="end">baja 10% o más: ${pc(pDn, 0)}</text>`;
+  // panel de volatilidad
+  s += `<line x1="${PL}" x2="${VW - PR}" y1="${yR0}" y2="${yR0}" stroke="var(--border)"/>`;
+  if (rr.length) s += `<path d="${rr.map((o, j) => (j ? 'L' : 'M') + X(o.t).toFixed(1) + ' ' + YR(o.v).toFixed(1)).join('')}" fill="none" stroke="var(--val)" stroke-width="1.3"/>`;
+  s += `<line x1="${PL}" x2="${VW - PR}" y1="${YR(ch.atm)}" y2="${YR(ch.atm)}" stroke="var(--s2)" stroke-dasharray="3 3"/>` + ivp.map(p => `<circle cx="${X(p[0])}" cy="${YR(p[1])}" r="3" fill="var(--s2)"/>`).join('');
+  s += `<text x="${PL + 4}" y="${yR0 + 13}" style="fill:var(--val)">Volatilidad realizada 20 ${rv ? pc(rv.rv20) : '—'}</text><text x="${PL + 220}" y="${yR0 + 13}" style="fill:var(--s2)">implícita ${pc(ch.atm)}</text>`;
+  if (rv) s += `<rect x="${VW - PR + 2}" y="${YR(rv.rv20) - 9}" width="${PR - 4}" height="17" fill="#222"/><text x="${VW - PR + 6}" y="${YR(rv.rv20) + 4}" style="fill:var(--val);font-weight:700">RV ${pc(rv.rv20)}</text>`;
+  s += `<rect x="${VW - PR + 2}" y="${YR(ch.atm) - 9 + (rv && Math.abs(YR(rv.rv20) - YR(ch.atm)) < 18 ? 18 : 0)}" width="${PR - 4}" height="17" fill="var(--s2)"/><text x="${VW - PR + 6}" y="${YR(ch.atm) + 4 + (rv && Math.abs(YR(rv.rv20) - YR(ch.atm)) < 18 ? 18 : 0)}" style="fill:#000;font-weight:700">VI ${pc(ch.atm)}</text>`;
+  s += `<line id="mx" x1="0" x2="0" y1="${top}" y2="${yR0 + hR}" stroke="var(--amber)" stroke-width="1" style="display:none"/><rect id="mov" x="${PL}" y="${top}" width="${VW - PL - PR}" height="${yR0 + hR - top}" fill="transparent"/></svg>`;
+  // encabezado en palabras
+  const last1 = y.c[n - 1], prev1 = y.c[n - 2], v30 = y.v.slice(n - 31, n - 1).reduce((a, b) => a + b, 0) / 30;
+  const dt = new Date(y.t[n - 1] * 1000).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+  const lead = `${esc(ch.und)} ${last1 >= prev1 ? 'subió' : 'bajó'} ${pc(Math.abs(last1 / prev1 - 1), 1)} el ${dt}, ${pc(Math.abs(last1 / m50[n - 1] - 1), 0)} ${last1 >= m50[n - 1] ? 'arriba' : 'abajo'} de su media de 50. Volumen ${nf(y.v[n - 1] / 1e6, 1)} M, ${nf(y.v[n - 1] / v30, 1)}× su media de 30 ruedas. Las opciones pagan ${pc(ch.atm)}${rv ? `, ${sg((ch.atm - rv.rv20) * 100, 1)} pp contra la realizada: ${ch.atm < rv.rv20 * 0.9 ? 'cobran barato' : ch.atm > rv.rv20 * 1.15 ? 'cobran caro' : 'en línea'}` : ''}.`;
+  // cadena compacta centrada en el precio
+  const kAt = ch.Ks.findIndex(K => K >= ch.S), ks = ch.Ks.slice(Math.max(0, kAt - 6), kAt + 6);
+  const cell = (o, t, K, v) => `<td class="opt ${t === 'C' ? 'pos' : 'neg'}" data-t="${t}" data-k="${K}">${o && v > 0 ? nf(v, v < 100 ? 2 : 1) : '<span class="dim">—</span>'}</td>`;
+  let side = `<div class="card"><table id="chain" class="mini"><thead><tr><th>compra</th><th>venta</th><th style="text-align:center">base</th><th>compra</th><th>venta</th></tr><tr><th colspan="2" style="text-align:center">calls</th><th></th><th colspan="2" style="text-align:center">puts</th></tr></thead><tbody>`;
+  ks.slice().reverse().forEach((K) => { const g = ch.byK.get(K);
+    if (K < ch.S && !side.includes('spotrow')) side += `<tr class="spotrow"><td colspan="5" style="text-align:center;border-top:1px solid var(--s2);border-bottom:1px solid var(--s2);color:var(--val);font-weight:700">${nf(ch.S, 1)}</td></tr>`;
+    side += `<tr>${cell(g.c, 'C', K, g.c && g.c.bid)}${cell(g.c, 'C', K, g.c && g.c.ask)}<td class="k">${nf(K)}</td>${cell(g.p, 'P', K, g.p && g.p.bid)}${cell(g.p, 'P', K, g.p && g.p.ask)}</tr>`; });
+  side += '</tbody></table><div class="note">Clic: suma al armador comprada (Mayúscula: vendida).</div></div>';
+  const ivs = hs.filter(x => x.t >= Date.now() / 1000 - 182 * 864e2).map(x => x.iv).concat([ch.atm]);
+  const r6 = rv ? rv.roll.filter(o => o.t >= Date.now() / 1000 - 182 * 864e2).map(o => o.v) : [];
+  const useIV = ivs.length >= 10, mm = useIV ? ivs : r6;
+  side += `<div class="card" style="margin-top:8px"><h3>Volatilidad</h3><table class="kv"><tbody>
+    <tr><td class="l">${ch.exp.split('-').reverse().join('/')} · ${nf(ch.days)} d</td><td><b>${pc(ch.atm)}</b></td></tr>
+    <tr><td class="l">Sobreprecio contra la realizada</td><td class="${cls(rv ? ch.atm - rv.rv20 : null)}">${rv ? sg((ch.atm - rv.rv20) * 100, 1) + ' pp' : '—'}</td></tr>
+    <tr><td class="l">Realizada 20 ruedas</td><td>${rv ? pc(rv.rv20) : '—'}</td></tr>
+    <tr><td class="l">Mín. 6 m ${useIV ? '' : '(realizada)'}</td><td>${mm.length ? pc(Math.min(...mm)) : '—'}</td></tr>
+    <tr><td class="l">Máx. 6 m ${useIV ? '' : '(realizada)'}</td><td>${mm.length ? pc(Math.max(...mm)) : '—'}</td></tr></tbody></table>`;
+  const term = expsOf(ch.und).map(e => chainOf(ch.und, e)).filter(c => c && c.atm);
+  side += `<table style="margin-top:8px"><thead><tr><th class="l">vence</th><th>VI</th><th>sesgo</th><th>alas</th><th>lotes</th></tr></thead><tbody>` + term.map(c => {
+    const sd = c.atm * Math.sqrt(c.T), wing = c.fit ? ((c.fitIV(c.F * Math.exp(-2 * sd)) || c.atm) + (c.fitIV(c.F * Math.exp(2 * sd)) || c.atm)) / 2 - c.atm : null;
+    return `<tr><td class="l">${c.exp.slice(8)}/${c.exp.slice(5, 7)}</td><td>${pc(c.atm)}</td><td>${c.skew != null ? sg(c.skew * 100, 1) : '—'}</td><td>${wing != null ? sg(wing * 100, 1) : '—'}</td><td>${nf(c.all.reduce((a, o) => a + o.vol, 0))}</td></tr>`; }).join('') +
+    `</tbody></table><div class="note">Sesgo: put 25Δ menos call 25Δ. Alas: VI a ±2σ contra la del dinero, en puntos.</div></div>`;
+  const wTxt = W.cw || W.pw ? `Líneas de calls y puts: la base con más volumen acumulado a cada lado del precio en ${W.dias} rueda${W.dias === 1 ? '' : 's'} guardada${W.dias === 1 ? '' : 's'}${W.cw ? ` (calls ${nf(W.cw.K)}: ${nf(W.cw.v)} lotes` : ''}${W.pw ? `${W.cw ? '; ' : ' ('}puts ${nf(W.pw.K)}: ${nf(W.pw.v)} lotes` : ''}). Aproximan las paredes de interés abierto, que BYMA gratis no publica.` : '';
+  const stale = !ST.foto.vivo && ymd(fechaFoto()) < ymd(new Date(y.t[n - 1] * 1000)) ? ` <span class="old">Las primas son de la foto del ${ST.foto.fecha.slice(8, 10)}/${ST.foto.fecha.slice(5, 7)}: el cono arranca ahí, con el precio de ese día (${nf(ch.S)}).</span>` : '';
+  $('view').innerHTML = `<p class="lead">${lead}${stale}</p>
+    <div class="bar"><div class="seg" id="mesaR">${RANGOS.map(([k]) => `<button aria-pressed="${k === rng[0]}" data-r="${k}">${k}</button>`).join('')}</div>
+    ${legend([['var(--up)', 'velas'], ['#c9a227', 'media de 20'], ['rgba(255,179,64,.5)', 'cono: ±1σ y 95% de lo que descuentan las primas'], ['var(--s2)', 'implícita del dinero']])}</div>
+    <div class="mesaGrid"><div class="card" style="padding:6px">${s}</div><div>${side}</div></div>
+    <div class="note" style="margin-top:6px">El cono se abre con la raíz del tiempo hasta los cuantiles del vencimiento, que salen de la sonrisa (no supone una curva normal: incluye el sesgo de cada lado). La forma gris de la derecha es la distribución que descuentan las primas para el ${ch.exp.split('-').reverse().join('/')}. ${wTxt}</div>`;
+  $('mesaR').querySelectorAll('button').forEach(b => b.onclick = () => { ST.mesaR = b.dataset.r; LS.set('opc_mesaR', ST.mesaR); render(); });
+  $('chain').addEventListener('click', e => { const td = e.target.closest('td.opt'); if (!td) return; addLeg({ und: ch.und, exp: ch.exp, t: td.dataset.t, K: +td.dataset.k, q: e.shiftKey ? -1 : 1 }); flash(`${e.shiftKey ? 'Vendida' : 'Comprada'} ${td.dataset.t === 'C' ? 'call' : 'put'} ${td.dataset.k} al armador`); });
+  // lectura al pasar el mouse
+  const svg = $('mesaSvg'), tip = $('tip'), mx = $('mx');
+  svg.querySelector('#mov').addEventListener('mousemove', e => {
+    const r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * VW, t = t0 + (vx - PL) / (VW - PL - PR) * (tEnd - t0);
+    let html;
+    if (t <= y.t[n - 1] + 43200) {
+      let i = i0; for (let k = i0; k < n; k++) if (Math.abs(y.t[k] - t) < Math.abs(y.t[i] - t)) i = k;
+      const rvI = rv ? rv.roll.find(o => o.t === y.t[i]) : null;
+      html = `<b>${new Date(y.t[i] * 1000).toLocaleDateString('es-AR')}</b><br>A ${nf(y.o[i], 1)} · M ${nf(y.h[i], 1)} · m ${nf(y.l[i], 1)} · C ${nf(y.c[i], 1)} <span class="${cls(y.c[i] / y.c[i - 1] - 1)}">${sgp(y.c[i] / y.c[i - 1] - 1, 2)}</span><br>vol ${nf(y.v[i] / 1e6, 2)} M · media 20 ${nf(m20[i], 1)}${rvI ? ` · realizada ${pc(rvI.v)}` : ''}`;
+      mx.setAttribute('x1', X(y.t[i])); mx.setAttribute('x2', X(y.t[i]));
+    } else {
+      const tt = Math.min(t, tExp), f = Math.sqrt(Math.max(0, (tt - tNow) / (tExp - tNow))), at = q => ch.S * Math.exp(f * Math.log(q / ch.S));
+      html = `<b>${new Date(tt * 1000).toLocaleDateString('es-AR')}</b> · en ${nf((tt - tNow) / 864e2)} días<br>±1σ: ${nf(at(Q.q16))} a ${nf(at(Q.q84))}<br>95%: ${nf(at(Q.q025))} a ${nf(at(Q.q975))}`;
+      mx.setAttribute('x1', X(tt)); mx.setAttribute('x2', X(tt));
+    }
+    mx.style.display = ''; tip.innerHTML = html; tip.style.display = 'block'; tip.style.left = Math.min(e.clientX + 14, innerWidth - 300) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+  });
+  svg.querySelector('#mov').addEventListener('mouseleave', () => { tip.style.display = 'none'; mx.style.display = 'none'; });
+}
+const TABS = [['mesa', 'Mesa', rMesa], ['cadena', 'Cadena', rCadena], ['vol', 'Volatilidad', rVol], ['flujo', 'Volumen', rFlujo], ['tasa', 'Tasa', rTasa], ['armador', 'Armador', rArmador], ['cartera', 'Cartera', rCartera]];
 function setTab(t) { ST.tab = t; LS.set('opc_tab', t); render(); }
 function expsOf(und) { return [...new Set((ST.foto ? ST.foto.filas : []).filter(r => r[0] === und).map(r => r[4]))].filter(e => daysTo(e) > -0.5).sort(); }
 function fillSelectors() {

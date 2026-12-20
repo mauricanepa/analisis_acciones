@@ -38,6 +38,7 @@ svg{display:block;width:100%;height:auto;overflow:visible} svg text{fill:var(--i
 .lead{color:var(--val);font-size:14px;margin:6px 0 10px}
 .pill{display:inline-block;padding:0 6px;border:1px solid var(--border);font-size:11px;color:var(--ink2);margin-right:4px}
 .live{color:var(--upText)} .old{color:var(--warn)}
+.mesaGrid{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:10px;align-items:start} @media(max-width:1100px){.mesaGrid{grid-template-columns:1fr}}
 #tip{position:fixed;display:none;pointer-events:none;background:#111;border:1px solid var(--amber);padding:5px 8px;font-size:12px;z-index:20;color:var(--val)}
 </style>
 <link rel="stylesheet" href="../terminal.css">
@@ -59,7 +60,7 @@ svg{display:block;width:100%;height:auto;overflow:visible} svg text{fill:var(--i
   <p class="note" style="margin-top:30px">Modelo Black-76 sobre el forward que sale de la paridad put-call (así la tasa la pone el mercado). BYMA gratis no publica el interés abierto ni de qué lado entró cada operación: lo que acá se llama flujo es volumen y prima, sin lado. Las fotos de cada día se guardan en screener/datos/opciones_hist y con ellas se arma la historia de la volatilidad implícita. Herramienta de análisis; no es asesoramiento de inversión.</p>
 </div>
 <div id="tip"></div>
-<script src="opciones_pro.js?v=1"></script>
+<script src="opciones_pro.js?v=2"></script>
 <script src="../actualizar.js"></script>
 </body>
 </html>

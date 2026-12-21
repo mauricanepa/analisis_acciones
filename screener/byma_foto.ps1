@@ -15,7 +15,8 @@ function Invoke-BymaFree([string]$ep) {
   $r = Invoke-WebRequest -UseBasicParsing -Method Post -Headers @{ 'User-Agent' = 'Mozilla/5.0'; 'Content-Type' = 'application/json' } `
     -Body '{"excludeZeroPxAndQty":false,"T2":false,"T1":false,"T0":true}' "https://open.bymadata.com.ar/vanoms-be-core/rest/api/bymadata/free/$ep" -TimeoutSec 40
   $j = $r.Content | ConvertFrom-Json
-  if ($j.data) { return @($j.data) } else { return @($j) }
+  # algunos paneles vienen como lista y otros como { data: [...] }; en una lista, $j.data da una lista de nulos
+  if ($j -is [array]) { return $j } elseif ($j.data) { return @($j.data) } else { return @($j) }
 }
 
 # Baja la foto. Devuelve el JSON (string). Si BYMA no tiene precios, devuelve la última foto guardada con "vivo":false.
@@ -24,7 +25,10 @@ function Get-BymaFoto([string]$root) {
   try {
     $rows = Invoke-BymaFree 'options'
     $con = @($rows | Where-Object { $_.trade -gt 0 -or $_.closingPrice -gt 0 -or $_.bidPrice -gt 0 -or $_.offerPrice -gt 0 -or $_.previousClosingPrice -gt 0 })
-    if ($con.Count -gt 20) {
+    # fuera de rueda BYMA deja sólo cierres: no se pisa la última foto buena (los precios llegan con unos 20 min de demora)
+    $hora = Get-Date; $enRueda = $hora.DayOfWeek -notin 'Saturday', 'Sunday' -and $hora.TimeOfDay -ge '10:30' -and $hora.TimeOfDay -le '17:45'
+    $puntas = @($con | Where-Object { $_.trade -gt 0 -or $_.bidPrice -gt 0 -or $_.offerPrice -gt 0 })
+    if ($enRueda -and $puntas.Count -gt 20) {
       $f = foreach ($x in $con) {
         $m = [regex]::Match($x.symbol, '^[A-Z0-9]{3}[CV](\d+(?:\.\d+)?)'); if (-not $m.Success) { continue }
         '[' + (@((Get-BymaJsonStr $x.underlyingSymbol), (Get-BymaJsonStr $x.symbol), (Get-BymaJsonStr $(if ($x.optionType -eq 'PUT') { 'P' } else { 'C' })),
@@ -41,7 +45,7 @@ function Get-BymaFoto([string]$root) {
       # caución en pesos: tasa (TNA %) por plazo
       $cau = @()
       try { $cau = foreach ($c in (Invoke-BymaFree 'cauciones')) { if ($c.symbol -notlike 'PESOS-*') { continue }
-          $t = if ($c.trade -gt 0) { $c.trade } elseif ($c.closingPrice -gt 0) { $c.closingPrice } else { 0 }; if ($t -le 0) { continue }
+          $t = if ($c.trade -gt 0) { $c.trade } elseif ($c.closingPrice -gt 0) { $c.closingPrice } else { 0 }; if ($t -le 0) { continue }; $t = 100 * $t  # BYMA la publica como fracción (0,227 = 22,7%)
           "[$(Get-BymaJsonNum $c.daysToMaturity),$(Get-BymaJsonNum $t),$(Get-BymaJsonNum $c.volumeAmount)]" } } catch {}
       $now = Get-Date
       $json = "{`"fecha`":$(Get-BymaJsonStr $now.ToString('yyyy-MM-dd HH:mm')),`"vivo`":true,`"spot`":{$($spot -join ',')},`"cauc`":[$($cau -join ',')],`"filas`":[$($f -join ',')]}"
@@ -49,7 +53,7 @@ function Get-BymaFoto([string]$root) {
       [IO.File]::WriteAllText((Join-Path $dir ($now.ToString('yyyy-MM-dd') + '.json')), $json, (New-Object Text.UTF8Encoding $false))
       return $json
     }
-  } catch {}
+  } catch { Write-Host "BYMA: $($_.Exception.Message)" }
   return Get-BymaUltimaFoto $root
 }
 

@@ -455,30 +455,45 @@ function rArmador(ch) {
   $('clr').onclick = () => { ST.legs = []; LS.set('opc_legs', ST.legs); render(); };
   $('neut').onclick = () => { if (!a) return; const n = -Math.round(a.G.delta); if (!n) return; addLeg({ und: ch.und, exp: ch.exp, t: 'S', K: 0, q: n }); flash(`${n > 0 ? 'Compra' : 'Venta'} de ${Math.abs(n)} acciones para neutralizar la delta`); render(); };
   $('save').onclick = () => { if (!ST.legs.length) return; const nombre = prompt('Nombre de la posición', `${ch.und} ${new Date().toLocaleDateString('es-AR')}`); if (!nombre) return;
-    const cart = LS.get('opc_cartera', null) || seedCartera(); cart.push({ id: Date.now(), nombre, fecha: new Date().toISOString().slice(0, 10), legs: ST.legs.map(l => ({ ...l })) }); LS.set('opc_cartera', cart); flash('Guardada en Cartera'); };
+    const cart = leerCartera(); cart.push({ id: Date.now(), nombre, fecha: new Date().toISOString().slice(0, 10), legs: ST.legs.map(l => ({ ...l })) }); LS.set('opc_cartera', cart); flash('Guardada en Cartera'); };
 }
 
 // ---------- cartera ----------
-function seedCartera() { // tu posición de febrero, con los precios de los boletos
-  return [{ id: 1, nombre: 'GGAL febrero (boletos 27/11 y 09/12)', fecha: '2026-12-09', legs: [
-    { und: 'GGAL', exp: '2027-02-19', t: 'C', K: 4800, q: 10, px: 585 }, { und: 'GGAL', exp: '2027-02-19', t: 'C', K: 5400, q: 30, px: 276 }, { und: 'GGAL', exp: '2027-02-19', t: 'P', K: 4800, q: 20, px: 210 }] }];
+function seedCartera() { // tu posición de febrero, con los precios de los boletos (27/11, 09/12 y 21/12)
+  const L = (t, K, q, px, venta) => ({ und: 'GGAL', exp: '2027-02-19', t, K, q, px, ...(venta ? { venta } : {}) });
+  return [{ id: 2, nombre: 'GGAL febrero (boletos hasta el 21/12)', fecha: '2026-12-21',
+    legs: [L('C', 6200, 34, 257.999), L('P', 4800, 50, 60), L('P', 4800, 20, 210)],
+    cerradas: [L('C', 4800, 10, 585, 1043.078), L('C', 5400, 30, 276, 610.827)] }];
 }
+// la posición original (id 1) se reemplaza por la que quedó después de las operaciones del 21/12
+function leerCartera() {
+  let cart = LS.get('opc_cartera', null);
+  if (!cart) { cart = seedCartera(); LS.set('opc_cartera', cart); }
+  const i = cart.findIndex(p => p.id === 1 && p.legs.some(l => l.und === 'GGAL' && l.t === 'C' && l.K === 5400 && l.q === 30));
+  if (i >= 0) { cart[i] = seedCartera()[0]; LS.set('opc_cartera', cart); }
+  return cart;
+}
+// resultado de las patas ya vendidas, con costos de entrada y de salida
+const realizado = p => (p.cerradas || []).reduce((s, l) => s + l.q * MULT(l) * (l.venta - l.px) - Math.abs(l.q) * MULT(l) * (l.venta + l.px) * ST.comm / 100, 0);
 function rCartera() {
-  let cart = LS.get('opc_cartera', null); if (!cart) { cart = seedCartera(); LS.set('opc_cartera', cart); }
+  const cart = leerCartera();
   let h = `<div class="bar"><span class="note">Las posiciones se guardan en este navegador.</span><button class="btn" id="exp">Exportar</button><button class="btn" id="imp">Importar</button></div>`;
   if (!cart.length) h += '<div class="note">Ninguna posición. Armá una en el Armador y tocá "Guardar en cartera".</div>';
   cart.forEach((p, i) => {
     const a = analyze(p.legs, ST.comm), exitBid = p.legs.reduce((s, l) => { const st = legState(l); const x = l.q > 0 ? (st.bid > 0 ? st.bid : st.mid) : (st.ask > 0 ? st.ask : st.mid); return s + l.q * MULT(l) * (x || 0); }, 0);
     const cost = p.legs.reduce((s, l) => s + l.q * MULT(l) * l.px, 0), fees = p.legs.reduce((s, l) => s + Math.abs(l.q) * MULT(l) * l.px * ST.comm / 100, 0);
     const valMid = p.legs.reduce((s, l) => { const st = legState(l); return ok(s) && ok(st.mid) ? s + l.q * MULT(l) * st.mid : null; }, 0), resMid = ok(valMid) ? valMid - cost - fees : null, resEx = exitBid - cost - fees - Math.abs(exitBid) * ST.comm / 100;
+    const real = realizado(p), hayReal = (p.cerradas || []).length > 0, tot = ok(resMid) ? resMid + real : null;
     h += `<h2>${esc(p.nombre)}</h2><div class="tiles">` + [
       ['Pusiste', '$' + nf(cost + fees), `${nf(cost)} + ${nf(fees)} de costos`],
       ['Vale hoy (medio)', '$' + nf(valMid), ''],
       ['Resultado (medio)', `<span class="${cls(resMid)}">$${sg(resMid)}</span>`, `<span class="${cls(resMid)}">${sgp(resMid / (cost + fees))}</span>`],
       ['Si cerrás ya', `<span class="${cls(resEx)}">$${sg(resEx)}</span>`, 'vendiendo a la compra y recomprando a la venta, con costos'],
+      ...(hayReal ? [['Ya cobrado', `<span class="${cls(real)}">$${sg(real)}</span>`, 'patas vendidas, con costos'], ['Total', `<span class="${cls(tot)}">$${sg(tot)}</span>`, 'lo cobrado más lo abierto (medio)']] : []),
     ].map(([k, v, s]) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`).join('') + '</div>';
     h += `<div class="card"><table><thead><tr><th class="l">pata</th><th>entrada</th><th>medio hoy</th><th>compra / venta</th><th>resultado $</th><th>%</th><th>VI</th><th>Δ acc.</th><th>Θ $/día</th></tr></thead><tbody>${p.legs.map((l, j) => legRow(l, j, false)).join('')}</tbody></table>
       <div class="bar"><button class="btn sm" data-open="${i}">Abrir en el armador</button><button class="btn sm" data-ren="${i}">Renombrar</button><button class="btn sm" data-rm="${i}">Borrar</button></div></div>`;
+    if (hayReal) h += `<div class="card"><table><thead><tr><th class="l">pata cerrada</th><th>cantidad</th><th>compra</th><th>venta</th><th>resultado $ (sin costos)</th><th>%</th></tr></thead><tbody>${p.cerradas.map(l => { const r = l.q * MULT(l) * (l.venta - l.px); return `<tr><td class="l">${esc(l.und)} ${l.t}${nf(l.K)}</td><td>${nf(l.q)}</td><td>${nf(l.px, 1)}</td><td>${nf(l.venta, 1)}</td><td class="${cls(r)}">${sg(r)}</td><td class="${cls(r)}">${sgp(l.venta / l.px - 1)}</td></tr>`; }).join('')}</tbody></table></div>`;
     h += analysisHTML(a, 'Resultado sobre lo que pusiste');
   });
   $('view').innerHTML = h;

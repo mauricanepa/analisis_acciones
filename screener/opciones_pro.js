@@ -46,7 +46,7 @@ function solve3(A, b) { // eliminación gaussiana 3x3
 }
 
 // ---------- estado ----------
-const ST = { foto: null, und: LS.get('opc_und', 'GGAL'), exp: null, tab: LS.get('opc_tab', 'mesa'), mesaR: LS.get('opc_mesaR', '6m'), yh: {}, hist: {}, chains: new Map(), timer: null,
+const ST = { foto: null, und: LS.get('opc_und', 'GGAL'), exp: null, tab: LS.get('opc_tab', 'mesa'), mesaR: LS.get('opc_mesaR', '6m'), mesaP: LS.get('opc_mesaP', 's'), adr: {}, yh: {}, hist: {}, chains: new Map(), timer: null,
   comm: LS.get('opc_comm', 1.45), legs: LS.get('opc_legs', []), pxMode: LS.get('opc_pxmode', 'ejec') };
 const fechaFoto = () => ST.foto && ST.foto.fecha ? new Date(ST.foto.fecha.replace(' ', 'T')) : new Date();
 const daysTo = e => (new Date(e + 'T17:00:00') - fechaFoto()) / 864e5;
@@ -114,14 +114,29 @@ function chainOf(und, exp) {
 const optOf = (ch, t, K) => { if (!ch) return null; const g = ch.byK.get(K); return g ? g[t === 'C' ? 'c' : 'p'] : null; };
 
 // ---------- historia diaria (Yahoo) ----------
+// respuesta de Yahoo → series. La última rueda a veces viene sin cierre en la serie: se completa con el resumen (meta)
+function parseYahoo(j) {
+  const R = j.chart.result[0], q = R.indicators.quote[0], m = R.meta || {}, t = [], c = [], o = [], hi = [], lo = [], v = [];
+  R.timestamp.forEach((ts, i) => { if (q.close[i] > 0) { t.push(ts); c.push(q.close[i]); o.push(q.open[i] || q.close[i]); hi.push(q.high[i] || q.close[i]); lo.push(q.low[i] || q.close[i]); v.push(q.volume[i] || 0); } });
+  if (m.regularMarketPrice > 0 && m.regularMarketDayHigh > 0 && t.length && m.regularMarketTime - t[t.length - 1] > 864e2 * 0.7) {
+    const i = R.timestamp.length - 1, op = q.open[i] > 0 && ymd(new Date(R.timestamp[i] * 1000)) === ymd(new Date(m.regularMarketTime * 1000)) ? q.open[i] : c[c.length - 1];
+    t.push(m.regularMarketTime); c.push(m.regularMarketPrice); o.push(op); hi.push(m.regularMarketDayHigh); lo.push(m.regularMarketDayLow); v.push(m.regularMarketVolume || 0);
+  }
+  return { t, c, o, h: hi, l: lo, v };
+}
+// ADR de cada papel, para los pivots en dólares
+const ADR = { GGAL: 'GGAL', YPFD: 'YPF', BMA: 'BMA', BBAR: 'BBAR', SUPV: 'SUPV', PAMP: 'PAM', EDN: 'EDN', CEPU: 'CEPU', LOMA: 'LOMA', TGSU2: 'TGS', CRES: 'CRESY', IRSA: 'IRS', TECO2: 'TEO' };
+async function loadADR(und) {
+  if (ST.adr[und] !== undefined || !ADR[und]) return;
+  ST.adr[und] = null;
+  try { ST.adr[und] = parseYahoo(await fetch(`../api/yahoo?s=${ADR[und]}&r=1y`, { cache: 'no-store' }).then(r => r.json())); } catch {}
+}
 async function loadYahoo(und) {
   if (ST.yh[und] !== undefined) return ST.yh[und];
   ST.yh[und] = null;
   try {
     const j = await fetch(`../api/yahoo?s=${encodeURIComponent(und + '.BA')}&r=2y`, { cache: 'no-store' }).then(r => r.json());
-    const R = j.chart.result[0], q = R.indicators.quote[0], t = [], c = [], o = [], hi = [], lo = [], v = [];
-    R.timestamp.forEach((ts, i) => { if (q.close[i] > 0) { t.push(ts); c.push(q.close[i]); o.push(q.open[i] || q.close[i]); hi.push(q.high[i] || q.close[i]); lo.push(q.low[i] || q.close[i]); v.push(q.volume[i] || 0); } });
-    ST.yh[und] = { t, c, o, h: hi, l: lo, v };
+    ST.yh[und] = parseYahoo(j);
   } catch { ST.yh[und] = null; }
   return ST.yh[und];
 }
@@ -525,6 +540,19 @@ function walls(ch) {
   for (const [K, o] of acc) { if (K >= ch.S && o.C > 0 && (!cw || o.C > cw.v)) cw = { K, v: o.C }; if (K <= ch.S && o.P > 0 && (!pw || o.P > pw.v)) pw = { K, v: o.P }; }
   return { cw, pw, dias };
 }
+// pivots clásicos con el máximo, mínimo y cierre del último período completo (rueda, semana o mes)
+const PIVOTS = [['no', 'no'], ['d', 'día'], ['s', 'semana'], ['m', 'mes']];
+function pivots(y, per) {
+  if (!y || !y.c.length || per === 'no') return null;
+  const key = d => { if (per === 'd') return ymd(d); if (per === 'm') return Math.floor(ymd(d) / 100); const l = new Date(d); l.setDate(l.getDate() - (l.getDay() + 6) % 7); return ymd(l); };
+  // próxima rueda (después de las 18 cuenta la de mañana): el período al que pertenece es el que está en curso
+  const s = new Date(); if (s.getHours() >= 18) s.setDate(s.getDate() + 1); while (s.getDay() % 6 === 0) s.setDate(s.getDate() + 1);
+  const cur = key(s), ks = y.t.map(t => key(new Date(t * 1000))); let b = y.c.length - 1; while (b >= 0 && ks[b] >= cur) b--;
+  if (b < 0) return null;
+  let a = b; while (a > 0 && ks[a - 1] === ks[b]) a--;
+  const H = Math.max(...y.h.slice(a, b + 1)), L = Math.min(...y.l.slice(a, b + 1)), C = y.c[b], P = (H + L + C) / 3;
+  return { desde: y.t[a], hasta: y.t[b], H, L, C, niv: [['R3', H + 2 * (P - L)], ['R2', P + H - L], ['R1', 2 * P - L], ['P', P], ['S1', 2 * P - H], ['S2', P - H + L], ['S3', L - 2 * (H - P)]] };
+}
 function rMesa(ch) {
   const y = ST.yh[ch.und];
   if (!y || y.c.length < 60) { $('view').innerHTML = '<div class="msg">Sin historia de precios de Yahoo para este papel.</div>'; return; }
@@ -572,6 +600,10 @@ function rMesa(ch) {
     const bull = y.c[i] >= y.o[i], col = bull ? 'var(--up)' : 'var(--down)';
     s += `<line x1="${x}" x2="${x}" y1="${Y(y.h[i])}" y2="${Y(y.l[i])}" stroke="${col}"/><rect x="${x - cw / 2}" y="${Y(Math.max(y.o[i], y.c[i]))}" width="${cw}" height="${Math.max(1, Math.abs(Y(y.o[i]) - Y(y.c[i])))}" fill="${col}"/>`; }
   s += `<path d="${m20.map((v, i) => [i, v]).filter(([i, v]) => i >= i0 && v).map(([i, v], j) => (j ? 'L' : 'M') + X(y.t[i]).toFixed(1) + ' ' + Y(v).toFixed(1)).join('')}" fill="none" stroke="#c9a227" stroke-width="1.5"/>`;
+  // pivots: de hoy al vencimiento, con el nombre sobre la línea
+  const PV = pivots(y, ST.mesaP);
+  if (PV) { let ly = -1e9; for (const [k, p] of PV.niv) { if (p < pMin || p > pMax) continue; const col = k === 'P' ? 'var(--val)' : k[0] === 'R' ? 'var(--down)' : 'var(--up)', ty = Math.max(Y(p) - 3, ly + 12); ly = ty;
+    s += `<line x1="${X(tNow)}" x2="${xE}" y1="${Y(p)}" y2="${Y(p)}" stroke="${col}" stroke-opacity=".75"/><text x="${xE - 6}" y="${ty}" text-anchor="end" style="fill:${col};font-size:11px">${k} ${nf(p)}</text>`; } }
   // líneas horizontales: precio, paredes aproximadas
   const lab = (p, txt, val, bg, fg = '#000') => `<rect x="${VW - PR + 2}" y="${Y(p) - 9}" width="${PR - 4}" height="17" fill="${bg}"/><text x="${VW - PR + 6}" y="${Y(p) + 4}" style="fill:${fg};font-weight:700">${txt} ${val}</text>`;
   const hl = (p, c, dash) => `<line x1="${PL}" x2="${VW - PR}" y1="${Y(p)}" y2="${Y(p)}" stroke="${c}" stroke-dasharray="${dash}"/>`;
@@ -618,14 +650,23 @@ function rMesa(ch) {
     const sd = c.atm * Math.sqrt(c.T), wing = c.fit ? ((c.fitIV(c.F * Math.exp(-2 * sd)) || c.atm) + (c.fitIV(c.F * Math.exp(2 * sd)) || c.atm)) / 2 - c.atm : null;
     return `<tr><td class="l">${c.exp.slice(8)}/${c.exp.slice(5, 7)}</td><td>${pc(c.atm)}</td><td>${c.skew != null ? sg(c.skew * 100, 1) : '—'}</td><td>${wing != null ? sg(wing * 100, 1) : '—'}</td><td>${nf(c.all.reduce((a, o) => a + o.vol, 0))}</td></tr>`; }).join('') +
     `</tbody></table><div class="note">Sesgo: put 25Δ menos call 25Δ. Alas: VI a ±2σ contra la del dinero, en puntos.</div></div>`;
+  if (PV) {
+    const ya = ST.adr[ch.und], PA = pivots(ya, ST.mesaP), f = t => new Date(t * 1000).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });
+    const loc = ST.foto.vivo ? ch.S : y.c[n - 1], pa = ya ? ya.c[ya.c.length - 1] : null, dist = (p, s0) => `<span class="dim">${sgp(p / s0 - 1)}</span>`;
+    const ref = PA ? `<tr><td class="l"><b>ahora</b></td><td><b>${nf(loc, 1)}</b></td><td></td><td><b>${nf(pa, 2)}</b></td><td></td></tr>` : `<tr><td class="l"><b>ahora</b></td><td><b>${nf(loc, 1)}</b></td><td></td></tr>`;
+    side += `<div class="card" style="margin-top:8px"><h3>Pivots · ${{ d: 'rueda', s: 'semana', m: 'mes' }[ST.mesaP]} ${f(PV.desde)}${ST.mesaP === 'd' ? '' : ' al ' + f(PV.hasta)}</h3><table><thead><tr><th class="l">nivel</th><th>local $</th><th></th>${PA ? `<th>ADR US$</th><th></th>` : ''}</tr></thead><tbody>${ref}` +
+      PV.niv.map(([k, p], i) => `<tr><td class="l ${k === 'P' ? '' : k[0] === 'R' ? 'neg' : 'pos'}">${k}</td><td>${nf(p)}</td><td>${dist(p, loc)}</td>${PA ? `<td>${nf(PA.niv[i][1], 2)}</td><td>${dist(PA.niv[i][1], pa)}</td>` : ''}</tr>`).join('') +
+      `</tbody></table><div class="note">Pivot clásico: P = (máximo + mínimo + cierre) / 3 del último período completo. R: resistencias; S: soportes. Precios de Yahoo.</div></div>`;
+  }
   const wTxt = W.cw || W.pw ? `Líneas de calls y puts: la base con más volumen acumulado a cada lado del precio en ${W.dias} rueda${W.dias === 1 ? '' : 's'} guardada${W.dias === 1 ? '' : 's'}${W.cw ? ` (calls ${nf(W.cw.K)}: ${nf(W.cw.v)} lotes` : ''}${W.pw ? `${W.cw ? '; ' : ' ('}puts ${nf(W.pw.K)}: ${nf(W.pw.v)} lotes` : ''}). Aproximan las paredes de interés abierto, que BYMA gratis no publica.` : '';
   const stale = !ST.foto.vivo && ymd(fechaFoto()) < ymd(new Date(y.t[n - 1] * 1000)) ? ` <span class="old">Las primas son de la foto del ${ST.foto.fecha.slice(8, 10)}/${ST.foto.fecha.slice(5, 7)}: el cono arranca ahí, con el precio de ese día (${nf(ch.S)}).</span>` : '';
   $('view').innerHTML = `<p class="lead">${lead}${stale}</p>
-    <div class="bar"><div class="seg" id="mesaR">${RANGOS.map(([k]) => `<button aria-pressed="${k === rng[0]}" data-r="${k}">${k}</button>`).join('')}</div>
+    <div class="bar"><div class="seg" id="mesaR">${RANGOS.map(([k]) => `<button aria-pressed="${k === rng[0]}" data-r="${k}">${k}</button>`).join('')}</div> <span class="note">pivots</span> <div class="seg" id="mesaP">${PIVOTS.map(([k, t]) => `<button aria-pressed="${k === ST.mesaP}" data-p="${k}">${t}</button>`).join('')}</div>
     ${legend([['var(--up)', 'velas'], ['#c9a227', 'media de 20'], ['rgba(255,179,64,.5)', 'cono: ±1σ y 95% de lo que descuentan las primas'], ['var(--s2)', 'implícita del dinero']])}</div>
     <div class="mesaGrid"><div class="card" style="padding:6px">${s}</div><div>${side}</div></div>
     <div class="note" style="margin-top:6px">El cono se abre con la raíz del tiempo hasta los cuantiles del vencimiento, que salen de la sonrisa (no supone una curva normal: incluye el sesgo de cada lado). La forma gris de la derecha es la distribución que descuentan las primas para el ${ch.exp.split('-').reverse().join('/')}. ${wTxt}</div>`;
   $('mesaR').querySelectorAll('button').forEach(b => b.onclick = () => { ST.mesaR = b.dataset.r; LS.set('opc_mesaR', ST.mesaR); render(); });
+  $('mesaP').querySelectorAll('button').forEach(b => b.onclick = () => { ST.mesaP = b.dataset.p; LS.set('opc_mesaP', ST.mesaP); render(); });
   $('chain').addEventListener('click', e => { const td = e.target.closest('td.opt'); if (!td) return; addLeg({ und: ch.und, exp: ch.exp, t: td.dataset.t, K: +td.dataset.k, q: e.shiftKey ? -1 : 1 }); flash(`${e.shiftKey ? 'Vendida' : 'Comprada'} ${td.dataset.t === 'C' ? 'call' : 'put'} ${td.dataset.k} al armador`); });
   // lectura al pasar el mouse
   const svg = $('mesaSvg'), tip = $('tip'), mx = $('mx');
@@ -678,12 +719,12 @@ async function load(first) {
     ST.foto = f; ST.chains = new Map(); ST.hist = {};
   } catch { if (first) { $('view').innerHTML = '<div class="msg">Esta página necesita el servidor local: abrila con iniciar.bat (http://localhost:8090/screener/opciones.html).</div>'; $('refresh').disabled = false; return; } }
   const und = ST.und || 'GGAL';
-  await Promise.all([loadYahoo(und), loadHist(und)]);
+  await Promise.all([loadYahoo(und), loadHist(und), loadADR(und)]);
   if (ST.foto && ST.foto.spot && !ST.foto.spot[und]) ST.chains = new Map();
   render(); $('refresh').disabled = false;
   clearInterval(ST.timer); if (ST.foto && ST.foto.vivo) ST.timer = setInterval(() => load(false), 60000);
 }
-$('und').onchange = async e => { ST.und = e.target.value; ST.exp = null; LS.set('opc_und', ST.und); await Promise.all([loadYahoo(ST.und), loadHist(ST.und)]); ST.chains = new Map(); render(); };
+$('und').onchange = async e => { ST.und = e.target.value; ST.exp = null; LS.set('opc_und', ST.und); await Promise.all([loadYahoo(ST.und), loadHist(ST.und), loadADR(ST.und)]); ST.chains = new Map(); render(); };
 $('exp').onchange = e => { ST.exp = e.target.value; render(); };
 $('refresh').onclick = () => load(false);
 $('comm').value = ST.comm; $('comm').onchange = e => { ST.comm = Math.max(0, +e.target.value || 0); LS.set('opc_comm', ST.comm); render(); };
